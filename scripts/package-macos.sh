@@ -4,8 +4,13 @@ set -euo pipefail
 SCRIPT_DIR=${0:A:h}
 PROJECT_ROOT=${SCRIPT_DIR:h}
 DIST_DIR=${DROPSIFT_DIST_DIR:-"$PROJECT_ROOT/dist"}
-APP_ARCHIVE="$DIST_DIR/DropSift.app.zip"
-DMG_PATH="$DIST_DIR/DropSift.dmg"
+APP_NAME=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleName' "$PROJECT_ROOT/Packaging/Info.plist")
+if [[ ! "$APP_NAME" =~ '^[A-Za-z0-9][A-Za-z0-9 ._-]*$' ]]; then
+    print -u2 "Invalid application display name."
+    exit 1
+fi
+APP_ARCHIVE="$DIST_DIR/$APP_NAME.app.zip"
+DMG_PATH="$DIST_DIR/$APP_NAME.dmg"
 BUILD_CONFIGURATION=${BUILD_CONFIGURATION:-release}
 SIGN_IDENTITY=${SIGN_IDENTITY:--}
 MLX_DERIVED_DATA="$PROJECT_ROOT/.build/mlx-xcode"
@@ -80,7 +85,7 @@ cleanup() {
     if [[ -n "$DMG_WORK" ]]; then /bin/rm -rf "$DMG_WORK"; fi
 }
 trap cleanup EXIT
-APP_BUNDLE="$PACKAGE_WORK/DropSift.app"
+APP_BUNDLE="$PACKAGE_WORK/$APP_NAME.app"
 /bin/mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources"
 /usr/bin/ditto "$DROPSIFT_BINARY" "$APP_BUNDLE/Contents/MacOS/dropsift"
 /usr/bin/ditto "$MLX_METALLIB" "$APP_BUNDLE/Contents/Resources/mlx.metallib"
@@ -93,7 +98,7 @@ done
 # only the Apple-silicon addon prebuilds; npm packages otherwise include native
 # binaries for every desktop, mobile, and server platform.
 QVAC_EXECUTABLE="$QVAC_SOURCE/node_modules/bare-runtime-darwin-arm64/bin/bare"
-for BRIDGE_FILE in bootstrap.cjs bridge.mjs speech-models.mjs speech-options.mjs fabric-speech.mjs structured-output.mjs diarization.mjs package-lock.json
+for BRIDGE_FILE in bootstrap.cjs bridge.mjs selected-assets.mjs speech-models.mjs speech-options.mjs fabric-speech.mjs structured-output.mjs diarization.mjs package-lock.json
 do
     if [[ ! -f "$QVAC_SOURCE/$BRIDGE_FILE" ]]; then
         print -u2 "Missing QVAC bridge source: $QVAC_SOURCE/$BRIDGE_FILE"
@@ -112,6 +117,7 @@ fi
 /bin/mkdir -p "$QVAC_RUNTIME"
 /usr/bin/ditto "$QVAC_SOURCE/bootstrap.cjs" "$QVAC_RUNTIME/bootstrap.cjs"
 /usr/bin/ditto "$QVAC_SOURCE/bridge.mjs" "$QVAC_RUNTIME/bridge.mjs"
+/usr/bin/ditto "$QVAC_SOURCE/selected-assets.mjs" "$QVAC_RUNTIME/selected-assets.mjs"
 /usr/bin/ditto "$QVAC_SOURCE/speech-models.mjs" "$QVAC_RUNTIME/speech-models.mjs"
 /usr/bin/ditto "$QVAC_SOURCE/speech-options.mjs" "$QVAC_RUNTIME/speech-options.mjs"
 /usr/bin/ditto "$QVAC_SOURCE/fabric-speech.mjs" "$QVAC_RUNTIME/fabric-speech.mjs"
@@ -207,12 +213,12 @@ if [[ "$RELEASE_MODE" == "1" ]]; then VERIFY_OPTIONS+=(--release); fi
     > "$DIST_DIR/package-resource-check.json"
 
 DMG_WORK=$(/usr/bin/mktemp -d "${TMPDIR:-/tmp}/dropsift-dmg.XXXXXX")
-/usr/bin/ditto "$APP_BUNDLE" "$DMG_WORK/DropSift.app"
+/usr/bin/ditto "$APP_BUNDLE" "$DMG_WORK/$APP_NAME.app"
 /usr/bin/ditto "$APP_BUNDLE/Contents/Resources/BetaGuide.html" "$DMG_WORK/READ ME FIRST.html"
 /bin/ln -s /Applications "$DMG_WORK/Applications"
 /usr/bin/hdiutil create \
     -quiet \
-    -volname "DropSift" \
+    -volname "$APP_NAME" \
     -srcfolder "$DMG_WORK" \
     -ov \
     -format UDZO \

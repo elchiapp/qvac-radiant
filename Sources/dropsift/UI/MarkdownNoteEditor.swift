@@ -1,3 +1,4 @@
+import DropsiftShared
 import AppKit
 import SwiftUI
 
@@ -28,7 +29,7 @@ struct MarkdownNoteEditor: View {
                 }
             }
         }
-        .background(Color(nsColor: .textBackgroundColor))
+        .background(AppPalette.canvas)
     }
 
     private var toolbar: some View {
@@ -78,6 +79,7 @@ struct MarkdownNoteEditor: View {
                         Button("Cancel") { showingLinkEditor = false }
                         Button("Apply") { applyLink() }
                             .buttonStyle(.borderedProminent)
+                            .tint(AppPalette.action)
                     }
                 }
                 .padding(14)
@@ -934,7 +936,7 @@ enum MarkdownRichTextCodec {
             result[.backgroundColor] = NSColor.quaternaryLabelColor.withAlphaComponent(0.15)
         }
         if attributes[.link] != nil {
-            result[.foregroundColor] = NSColor.linkColor
+            result[.foregroundColor] = NSColor(AppPalette.accent)
             result[.underlineStyle] = NSUnderlineStyle.single.rawValue
         }
         return result

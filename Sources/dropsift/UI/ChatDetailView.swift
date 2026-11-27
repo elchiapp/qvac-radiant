@@ -1,3 +1,4 @@
+import DropsiftShared
 import AppKit
 import SwiftUI
 
@@ -16,11 +17,11 @@ struct ChatDetailView: View {
                 .frame(
                     maxWidth: .infinity,
                     maxHeight: .infinity,
-                    alignment: .leading
+                    alignment: .topLeading
                 )
             composer
         }
-        .background(Color(nsColor: .textBackgroundColor))
+        .background(AppPalette.canvas)
     }
 
     private var chatHeader: some View {
@@ -101,25 +102,32 @@ struct ChatDetailView: View {
     @ViewBuilder
     private var messages: some View {
         if thread.messages.isEmpty {
-            VStack(spacing: 18) {
-                Spacer()
+            ScrollView {
+              VStack(spacing: 18) {
                 Image(systemName: "sparkles")
                     .font(.system(size: 34))
                     .foregroundStyle(.tint)
-                Text("Ask your knowledge")
+                Text("Ask anything")
                     .font(.title2.weight(.semibold))
-                Text("DropSift searches recordings, notes, documents, and image text with its built-in local model.")
+                    .accessibilityIdentifier("ask-welcome-title")
+                Text("QVAC Radiant searches recordings, notes, documents, and image text with its built-in local model.")
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 440)
-                HStack {
-                    suggestion("What decisions did we make?")
-                    suggestion("Summarize the key action items")
-                    suggestion("What came up repeatedly?")
+                ViewThatFits(in: .horizontal) {
+                    HStack {
+                        suggestions
+                    }
+                    VStack(spacing: 8) {
+                        suggestions
+                    }
                 }
-                Spacer()
+              }
+              .padding(28)
+              .frame(maxWidth: .infinity)
+              .containerRelativeFrame(.vertical, alignment: .center)
             }
-            .padding(28)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             ScrollViewReader { proxy in
                 ScrollView {
@@ -176,7 +184,7 @@ struct ChatDetailView: View {
 
             HStack(alignment: .center, spacing: 10) {
                 TextField(
-                    "Ask a question about anything in DropSift…",
+                    "Ask a question about anything in QVAC Radiant…",
                     text: $model.chatDraft,
                     axis: .vertical
                 )
@@ -198,6 +206,7 @@ struct ChatDetailView: View {
                         .frame(width: 28, height: 28)
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(AppPalette.action)
                 .buttonBorderShape(.circle)
                 .disabled(
                     model.chatDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -209,7 +218,7 @@ struct ChatDetailView: View {
             .padding(.trailing, 8)
             .background(.background.secondary, in: RoundedRectangle(cornerRadius: 14))
 
-            Text("Nothing is sent to an inference service. Answers run inside DropSift with \(model.selectedModel).")
+            Text("Nothing is sent to an inference service. Answers run inside QVAC Radiant with \(model.selectedModel).")
                 .font(.caption2)
                 .foregroundStyle(.tertiary)
         }
@@ -223,6 +232,14 @@ struct ChatDetailView: View {
             model.sendChatMessage()
         }
         .buttonStyle(.bordered)
+    }
+
+    private var suggestions: some View {
+        Group {
+            suggestion("What decisions did we make?")
+            suggestion("Summarize the key action items")
+            suggestion("What came up repeatedly?")
+        }
     }
 
     private var scopeLabel: String {
@@ -249,7 +266,7 @@ struct ChatDetailView: View {
                 "Preparing downloaded \(model.selectedModelPlan.model.name)…"
             default:
                 model.chatContextStatus
-                    ?? "Preparing DropSift’s built-in model…"
+                    ?? "Preparing QVAC Radiant’s built-in model…"
             }
         case .readingSources:
             model.chatContextStatus
@@ -274,7 +291,7 @@ struct ChatDetailView: View {
                     HStack(spacing: 5) {
                         if index < current {
                             Image(systemName: "checkmark.circle.fill")
-                                .foregroundStyle(.green)
+                                .foregroundStyle(AppPalette.success)
                         } else if index == current {
                             ProgressView()
                                 .controlSize(.mini)
@@ -366,7 +383,7 @@ private struct ChatScopePicker: View {
             }
         }
         .frame(width: 440, height: 500)
-        .background(Color(nsColor: .windowBackgroundColor))
+        .background(AppPalette.canvas)
         .task {
             await Task.yield()
             searchIsFocused = true
@@ -394,7 +411,7 @@ private struct ChatScopePicker: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 8)
         .background(
-            Color(nsColor: .controlBackgroundColor),
+            AppPalette.surface,
             in: RoundedRectangle(cornerRadius: 9)
         )
     }
@@ -494,7 +511,7 @@ private struct ChatBubble: View {
     private var bubble: some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 7) {
-                Text(message.role == .user ? "You" : "DropSift")
+                Text(message.role == .user ? "You" : "QVAC Radiant")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.secondary)
                 if isStreaming {
@@ -558,7 +575,7 @@ private struct ChatBubble: View {
                         }
                         .padding(9)
                         .background(
-                            Color(nsColor: .textBackgroundColor).opacity(0.7),
+                            AppPalette.canvas.opacity(0.7),
                             in: RoundedRectangle(cornerRadius: 9)
                         )
                         .contentShape(Rectangle())
@@ -571,8 +588,8 @@ private struct ChatBubble: View {
         .padding(14)
         .background(
             message.role == .user
-                ? Color.accentColor.opacity(0.14)
-                : Color(nsColor: .controlBackgroundColor),
+                ? AppPalette.accent.opacity(0.10)
+                : AppPalette.surface,
             in: RoundedRectangle(cornerRadius: 14)
         )
     }

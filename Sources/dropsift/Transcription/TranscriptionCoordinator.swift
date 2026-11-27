@@ -10,8 +10,8 @@ import Foundation
 /// and never block later jobs.
 actor TranscriptionCoordinator {
     private enum TranscriptionOutcome {
-        case completed
-        case completedAndRetry
+        case completed(TranscriptDocument)
+        case completedAndRetry(TranscriptDocument)
     }
 
     enum Status: Sendable {
@@ -22,6 +22,7 @@ actor TranscriptionCoordinator {
         case diarizing(session: String, queued: Int)
         case completed(session: String)
         case failed(session: String)
+        case modelSetupRequired(session: String, detail: String)
     }
 
     private var queue: [URL] = []
@@ -39,6 +40,63 @@ actor TranscriptionCoordinator {
     private var lastFailure: String?
     private var statusHandler: (@Sendable (Status) -> Void)?
     private var willBeginWorkHandler: (@Sendable () async -> Void)?
+    private var dictationRequests: [URL: CheckedContinuation<TranscriptDocument, any Error>] = [:]
+    private let engineFactory: (@Sendable (AIBackend) -> any TranscriptionEngine)?
+    private let automaticTranscriptionOverride: Bool?
+    private let nativeEngineOverride: String?
+    private let sendsNotifications: Bool
+    private let runsConfiguredHooks: Bool
+    private var modelsAreReady: Bool
+    private var speakerDetectionEnabled: Bool
+
+    init(
+        engineFactory: (@Sendable (AIBackend) -> any TranscriptionEngine)? = nil,
+        automaticTranscriptionOverride: Bool? = nil,
+        sendsNotifications: Bool = true, runsConfiguredHooks: Bool = true,
+        requiresReadiness: Bool = false,
+        speakerDetectionOverride: Bool? = nil,
+        nativeEngineOverride: String? = nil
+    ) {
+        self.engineFactory = engineFactory
+        self.automaticTranscriptionOverride = automaticTranscriptionOverride
+        self.nativeEngineOverride = nativeEngineOverride
+        self.sendsNotifications = sendsNotifications
+        self.runsConfiguredHooks = runsConfiguredHooks
+        self.modelsAreReady = !requiresReadiness
+        self.speakerDetectionEnabled = speakerDetectionOverride ?? Config.diarizationEnabled()
+    }
+
+    func setModelsReady(_ ready: Bool) {
+        modelsAreReady = ready
+        if ready { drainIfIdle() }
+    }
+    func configureSpeakerDetection(_ enabled: Bool) { speakerDetectionEnabled = enabled }
+
+    private var automaticTranscriptionEnabled: Bool { automaticTranscriptionOverride ?? Config.transcriptionEnabled() }
+
+    /// Explicit dictation always transcribes, even when automatic meeting
+    /// transcription is disabled. Join a job already noticed by the watcher.
+    /// This one-shot request is in memory: relaunch/regenerate never copies text.
+    func transcribeDictation(_ directory: URL) async throws -> TranscriptDocument {
+        let target = directory.standardizedFileURL
+        guard dictationRequests[target] == nil else { throw DictationError.alreadyRecording }
+        // The filesystem watcher may finish a very short dictation before the
+        // UI joins it. Reuse that committed result, not a second inference run.
+        if activeSession?.standardizedFileURL != target,
+           !FileManager.default.fileExists(atPath: directory.appendingPathComponent(".transcription-pending").path),
+           let data = try? Data(contentsOf: directory.appendingPathComponent("transcript.json")),
+           let document = try? JSONDecoder().decode(TranscriptDocument.self, from: data) {
+            return document
+        }
+        return try await withCheckedThrowingContinuation { continuation in
+            dictationRequests[target] = continuation
+            if activeSession?.standardizedFileURL != target {
+                queue.removeAll { $0.standardizedFileURL == target }
+                queue.insert(directory, at: 0)
+            }
+            drainIfIdle()
+        }
+    }
 
     func setStatusHandler(_ handler: @escaping @Sendable (Status) -> Void) {
         statusHandler = handler
@@ -92,7 +150,9 @@ actor TranscriptionCoordinator {
     /// Queue a finished session. With transcription disabled in config, the
     /// on_stop hook still fires — it just gets an untranscribed folder.
     func enqueue(_ sessionDir: URL) {
-        guard Config.transcriptionEnabled() else {
+        guard automaticTranscriptionEnabled || FileManager.default.fileExists(
+            atPath: sessionDir.appendingPathComponent(".dictation").path
+        ) else {
             runHook(for: sessionDir)
             return
         }
@@ -105,7 +165,9 @@ actor TranscriptionCoordinator {
     /// pending marker makes the request crash-resumable; the existing JSON and
     /// Markdown remain readable until a complete replacement is written.
     func regenerate(_ sessionDir: URL) throws {
-        guard Config.transcriptionEnabled() else {
+        guard automaticTranscriptionEnabled || FileManager.default.fileExists(
+            atPath: sessionDir.appendingPathComponent(".dictation").path
+        ) else {
             throw TranscriptionRegeneration.Error.transcriptionDisabled
         }
         try TranscriptionRegeneration.markPending(in: sessionDir)
@@ -136,7 +198,7 @@ actor TranscriptionCoordinator {
     /// oldest-first is a name sort.
     @discardableResult
     func resumePending(root: URL) -> Bool {
-        guard Config.transcriptionEnabled() else { return false }
+        let automaticTranscription = automaticTranscriptionEnabled
         guard let entries = try? FileManager.default.contentsOfDirectory(
             at: root, includingPropertiesForKeys: nil
         ) else { return false }
@@ -144,7 +206,8 @@ actor TranscriptionCoordinator {
         let fm = FileManager.default
         let pending = entries
             .filter {
-                fm.fileExists(atPath: $0.appendingPathComponent("meta.json").path)
+                (automaticTranscription || fm.fileExists(atPath: $0.appendingPathComponent(".dictation").path))
+                    && fm.fileExists(atPath: $0.appendingPathComponent("meta.json").path)
                     && (
                         !fm.fileExists(
                             atPath: $0.appendingPathComponent("transcript.json").path
@@ -183,7 +246,7 @@ actor TranscriptionCoordinator {
     // MARK: -
 
     private func drainIfIdle() {
-        guard !draining, !queue.isEmpty else { return }
+        guard modelsAreReady, !draining, !queue.isEmpty else { return }
         draining = true
         lastFailure = nil
         Task { await drain() }
@@ -193,7 +256,7 @@ actor TranscriptionCoordinator {
         if !queue.isEmpty {
             await willBeginWorkHandler?()
         }
-        while !queue.isEmpty {
+        while modelsAreReady, !queue.isEmpty {
             let dir = queue.removeFirst()
             let target = dir.standardizedFileURL
             let isRegeneration = regenerationSessions.contains(target)
@@ -201,7 +264,7 @@ actor TranscriptionCoordinator {
             publish(.transcribing(session: dir.lastPathComponent, queued: queue.count))
             do {
                 switch try await transcribe(dir) {
-                case .completed:
+                case .completed(let document):
                     try? FileManager.default.removeItem(
                         at: dir.appendingPathComponent(".transcription-pending")
                     )
@@ -211,6 +274,7 @@ actor TranscriptionCoordinator {
                         regenerated: isRegeneration,
                         shouldNotify: true
                     )
+                    dictationRequests.removeValue(forKey: target)?.resume(returning: document)
                 case .completedAndRetry:
                     log(
                         dir,
@@ -234,7 +298,16 @@ actor TranscriptionCoordinator {
                     recordingTitle: notificationTitle(for: dir),
                     regenerated: isRegeneration
                 )
-                notifyUser(title: message.title, body: message.body)
+                if sendsNotifications && dictationRequests[target] == nil && !DictationOutbox.contains(dir) {
+                    notifyUser(title: message.title, body: message.body)
+                }
+                dictationRequests.removeValue(forKey: target)?.resume(throwing: error)
+                if ModelReadinessError.requiresSetup(error) {
+                    modelsAreReady = false
+                    publish(.modelSetupRequired(session: dir.lastPathComponent, detail: ModelReadinessError.display(error)))
+                }
+                // Report EACH failed job, not just the last failure in a batch.
+                publish(.failed(session: dir.lastPathComponent))
             }
             activeSession = nil
         }
@@ -253,6 +326,7 @@ actor TranscriptionCoordinator {
 
     private func transcribe(_ dir: URL) async throws -> TranscriptionOutcome {
         let manifestSnapshot = try SessionMeta.read(from: dir)
+        let isDictation = FileManager.default.fileExists(atPath: dir.appendingPathComponent(".dictation").path)
         let selectedBackend = aiBackend
         let selectedSpeechSettings = speechSettings
         let engine = try await preparedEngine(
@@ -265,11 +339,11 @@ actor TranscriptionCoordinator {
         var merged: [TranscriptDocument.Segment] = []
         var detectedRemoteSpeakers: Set<String> = []
         var usedDiarization = false
-        var usedNativeDiarizationFallback = false
-        var usedNativeTranscriptionFallback = false
+        var completedTracks = 0
         for track in manifestSnapshot.tracks {
             let audio = dir.appendingPathComponent(track.file)
             guard FileManager.default.fileExists(atPath: audio.path) else {
+                if isDictation { throw DictationError.noAudio }
                 log(dir, "skipping missing track \(track.file)")
                 continue
             }
@@ -279,24 +353,19 @@ actor TranscriptionCoordinator {
             let segments: [TranscriptSegment]
             do {
                 segments = try await engine.transcribe(audio)
-            } catch QVACRuntime.RuntimeError.requestTimedOut
-                where selectedBackend == .qvac {
-                log(
-                    dir,
-                    "QVAC stalled on \(track.file); using native multilingual fallback"
-                )
-                segments = try await transcribeWithNativeFallback(
-                    audio,
-                    session: dir.lastPathComponent
-                )
-                usedNativeTranscriptionFallback = true
             } catch {
+                if ModelReadinessError.requiresSetup(error) { throw error }
+                if selectedBackend == .qvac {
+                    throw ModelReadinessError.verificationFailed("\(engine.model): \(error.localizedDescription)")
+                }
+                if isDictation { throw error }
                 log(dir, "skipping \(track.file): \(error)")
                 continue
             }
+            completedTracks += 1
 
             var speakerTurns: [DetectedSpeakerTurn] = []
-            if track.speaker == "them", Config.diarizationEnabled() {
+            if track.speaker == "them", speakerDetectionEnabled {
                 publish(.diarizing(session: dir.lastPathComponent, queued: queue.count))
                 log(dir, "diarizing \(track.file) (\(Config.diarizationEngine()))")
                 do {
@@ -312,36 +381,9 @@ actor TranscriptionCoordinator {
                         "diarization found \(detectedRemoteSpeakers.count) remote speaker(s)"
                     )
                 } catch {
-                    if selectedBackend == .qvac {
-                        log(
-                            dir,
-                            "QVAC diarization unavailable; using native fallback: \(error)"
-                        )
-                        do {
-                            speakerTurns = try await diarizeWithNativeFallback(
-                                audio
-                            )
-                            detectedRemoteSpeakers.formUnion(
-                                speakerTurns.map(\.speaker)
-                            )
-                            usedDiarization = !speakerTurns.isEmpty
-                            usedNativeDiarizationFallback = usedDiarization
-                            log(
-                                dir,
-                                "native diarization found \(detectedRemoteSpeakers.count) remote speaker(s)"
-                            )
-                        } catch {
-                            log(
-                                dir,
-                                "native diarization unavailable; using \"them\": \(error)"
-                            )
-                        }
-                    } else {
-                        log(
-                            dir,
-                            "diarization unavailable; using \"them\": \(error)"
-                        )
-                    }
+                    // Enabled speaker detection is a selected requirement.
+                    // Never substitute another backend or silently omit it.
+                    throw ModelReadinessError.verificationFailed("Speaker detection: \(error.localizedDescription)")
                 }
             }
 
@@ -363,6 +405,7 @@ actor TranscriptionCoordinator {
             }
         }
         merged.sort { $0.startMs < $1.startMs }
+        if isDictation && completedTracks == 0 { throw DictationError.noAudio }
         let segmentCountBeforeDeduplication = merged.count
         merged = TranscriptEchoDeduplicator.removeEchoes(from: merged)
         let removedEchoes = segmentCountBeforeDeduplication - merged.count
@@ -374,23 +417,15 @@ actor TranscriptionCoordinator {
         }
 
         let transcript = TranscriptDocument(
-            engine: usedNativeTranscriptionFallback
-                ? engine.name + "+parakeet-fallback"
-                : engine.name,
-            model: usedNativeTranscriptionFallback
-                ? engine.model + "+parakeet-tdt-0.6b-v3-coreml"
-                : engine.model,
+            engine: engine.name,
+            model: engine.model,
             createdAt: ISO8601DateFormatter().string(from: Date()),
             segments: merged,
             languageCode: TranscriptLanguageDetector.detect(in: merged),
             diarization: usedDiarization
                 ? TranscriptDocument.DiarizationInfo(
-                    engine: usedNativeDiarizationFallback
-                        ? "offline-vbx"
-                        : preparedDiarizerName(for: selectedBackend),
-                    model: usedNativeDiarizationFallback
-                        ? "pyannote-community-1-wespeaker-vbx-coreml"
-                        : preparedDiarizerModel(for: selectedBackend),
+                    engine: preparedDiarizerName(for: selectedBackend),
+                    model: preparedDiarizerModel(for: selectedBackend),
                     track: "system",
                     speakerCount: detectedRemoteSpeakers.count
                 )
@@ -410,46 +445,7 @@ actor TranscriptionCoordinator {
             title: title
         )
         log(dir, "done — \(merged.count) segments")
-        return manifestChanged ? .completedAndRetry : .completed
-    }
-
-    private func transcribeWithNativeFallback(
-        _ audio: URL,
-        session: String
-    ) async throws -> [TranscriptSegment] {
-        let fallback = ParakeetEngine { [weak self] progress, detail in
-            Task {
-                await self?.publish(.preparingModel(
-                    session: session,
-                    detail: "QVAC stalled · " + detail,
-                    progress: progress
-                ))
-            }
-        }
-        do {
-            try await fallback.prepare()
-            let segments = try await fallback.transcribe(audio)
-            await fallback.release()
-            return segments
-        } catch {
-            await fallback.release()
-            throw error
-        }
-    }
-
-    private func diarizeWithNativeFallback(
-        _ audio: URL
-    ) async throws -> [DetectedSpeakerTurn] {
-        let fallback = SpeakerDiarizationEngine()
-        do {
-            try await fallback.prepare()
-            let turns = try await fallback.diarize(audio)
-            await fallback.release()
-            return turns
-        } catch {
-            await fallback.release()
-            throw error
-        }
+        return manifestChanged ? .completedAndRetry(transcript) : .completed(transcript)
     }
 
     private func publishCompletedCheckpoint(
@@ -457,7 +453,8 @@ actor TranscriptionCoordinator {
         regenerated: Bool,
         shouldNotify: Bool
     ) {
-        if shouldNotify {
+        if shouldNotify && sendsNotifications && dictationRequests[dir.standardizedFileURL] == nil
+            && !DictationOutbox.contains(dir) {
             let message = TranscriptionNotificationCopy.completed(
                 recordingTitle: notificationTitle(for: dir),
                 regenerated: regenerated
@@ -478,10 +475,21 @@ actor TranscriptionCoordinator {
         speechSettings: QVACSpeechSettings
     ) async throws -> TranscriptionEngine {
         if let engine, engineBackend == backend,
-           backend != .qvac || engineSpeechSettings == speechSettings { return engine }
+           backend != .qvac || engineSpeechSettings == speechSettings {
+            try await engine.prepare()
+            return engine
+        }
         await engine?.release()
         self.engine = nil
         engineBackend = nil
+        if let engineFactory {
+            let engine = engineFactory(backend)
+            try await engine.prepare()
+            self.engine = engine
+            engineBackend = backend
+            engineSpeechSettings = speechSettings
+            return engine
+        }
         if backend == .qvac {
             let engine = QVACTranscriptionEngine(
                 settings: speechSettings,
@@ -511,12 +519,8 @@ actor TranscriptionCoordinator {
             engineSpeechSettings = speechSettings
             return engine
         }
-        let configured = Config.transcriptionEngine()
-        if configured != "parakeet" {
-            FileHandle.standardError.write(Data(
-                "warning: unknown transcription engine \"\(configured)\" — using parakeet\n".utf8
-            ))
-        }
+        let configured = nativeEngineOverride ?? Config.transcriptionEngine()
+        guard configured == "parakeet" else { throw ModelReadinessError.missingLocalModel("Unsupported selected native engine: \(configured)") }
         let engine = ParakeetEngine { [weak self] progress, detail in
             Task {
                 await self?.publish(.preparingModel(
@@ -547,7 +551,10 @@ actor TranscriptionCoordinator {
         speechSettings: QVACSpeechSettings
     ) async throws -> any SpeakerDiarization {
         if let diarizer, diarizerBackend == backend,
-           backend != .qvac || diarizerSpeechSettings == speechSettings { return diarizer }
+           backend != .qvac || diarizerSpeechSettings == speechSettings {
+            try await diarizer.prepare()
+            return diarizer
+        }
         await diarizer?.release()
         diarizer = nil
         diarizerBackend = nil
@@ -560,10 +567,8 @@ actor TranscriptionCoordinator {
             return diarizer
         }
         let configured = Config.diarizationEngine()
-        if configured != preparedDiarizerName(for: backend) {
-            FileHandle.standardError.write(Data(
-                "warning: unknown diarization engine \"\(configured)\" — using offline-vbx\n".utf8
-            ))
+        guard configured == preparedDiarizerName(for: backend) else {
+            throw ModelReadinessError.missingLocalModel("Unsupported selected native speaker engine: \(configured)")
         }
         let diarizer = SpeakerDiarizationEngine()
         try await diarizer.prepare()
@@ -576,6 +581,7 @@ actor TranscriptionCoordinator {
     /// as its sole argument, after the transcript exists (or immediately after
     /// recording when transcription is disabled).
     private func runHook(for dir: URL) {
+        guard runsConfiguredHooks, !DictationOutbox.contains(dir) else { return }
         guard let cmd = Config.onStop() else { return }
         let task = Process()
         task.launchPath = "/bin/sh"
@@ -612,7 +618,7 @@ enum TranscriptionRegeneration {
         var errorDescription: String? {
             switch self {
             case .transcriptionDisabled:
-                "Transcription is disabled in DropSift’s configuration."
+                "Transcription is disabled in QVAC Radiant’s configuration."
             case .noAudio:
                 "This recording has no available audio tracks to transcribe."
             }

@@ -38,9 +38,12 @@ struct QVACSpeechSettings: Codable, Equatable, Sendable {
         return value.validated
     }
     var validated: Self {
-        var value = self
-        if model == .transcribepsy && acceleration == .coreml { value.acceleration = .metal }
-        return value
+        self // Preserve explicit choices. Unsupported combinations gate, not switch.
+    }
+    var validationError: String? {
+        model == .transcribepsy && acceleration == .coreml
+            ? "TranscribePsy Core ML is unavailable in this Fabric Speech binding. Choose CPU or Metal explicitly, or select Parakeet."
+            : nil
     }
     var bridgeParams: QVACBridgeParams {
         QVACBridgeParams(speechRoute: route.rawValue, speechModel: model.rawValue,

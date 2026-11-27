@@ -5,15 +5,15 @@
     <key>CFBundleIdentifier</key>
     <string>com.elchiapp.dropsift</string>
     <key>CFBundleName</key>
-    <string>DropSift</string>
+    <string>QVAC Radiant</string>
     <key>NSAppTransportSecurity</key>
     <dict>
         <key>NSAllowsLocalNetworking</key>
         <true/>
     </dict>
     <key>NSMicrophoneUsageDescription</key>
-    <string>DropSift records your microphone for local transcription. Saved recordings may sync through your iCloud Drive library.</string>
+    <string>QVAC Radiant records your microphone for local transcription. Saved recordings may sync through your iCloud Drive library.</string>
     <key>NSAudioCaptureUsageDescription</key>
-    <string>DropSift records audio from your Mac for local transcription. Saved recordings may sync through your iCloud Drive library.</string>
+    <string>QVAC Radiant records audio from your Mac for local transcription. Saved recordings may sync through your iCloud Drive library.</string>
 </dict>
 </plist>

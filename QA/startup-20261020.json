@@ -1,0 +1,34 @@
+{
+  "id": "QVAC-0016",
+  "title": "Initial iCloud transcript hydration blocked the main thread before the workspace opened",
+  "date": "2026-10-20",
+  "version": "1.0.64",
+  "build": "2026102001",
+  "baseSourceSHA": "f8d7dceaf90d08ccb1e4a0e94a8f4db88fa8c646",
+  "tags": ["app", "severity:critical", "state:fixed-automated", "platform:macos", "area:onboarding", "area:sync"],
+  "evidence": {
+    "ownerM5Observation": "Version 1.0.63 process started, but no workspace. Package resource doctor passed. Main-thread sample: Run.runMain -> AppController.init -> AppModel.init -> RecordingLibrary.load -> RecordingItem.load -> TranscriptFileCache.load -> Data(contentsOf:) / read.",
+    "diagnosis": "AppModel synchronously loaded library contents before AppKit's event loop. The file-monitor baseline also enumerated the cloud library on the main actor.",
+    "syntheticFixturesOnly": true,
+    "privateRecordingsOrTranscriptsUsed": false,
+    "negativeControl": "Temporarily running the injected startup reader on the main actor made slowCloudStartupKeepsMainActorResponsiveAndPreservesLibrary fail: usedMainThread=true and loading/heartbeat assertions failed. The mutation was removed before the green run and release.",
+    "green": {"swiftTestsPassed": 128, "nodeTestsPassed": 21, "modelInitializationSeconds": 0.000447375, "mainActorHeartbeatLoopSeconds": 0.108502958, "blockedReadUsedMainThread": false}
+  },
+  "fix": [
+    "Construct AppModel without reading library contents or migrating files.",
+    "Show the window before scheduling initial library loading.",
+    "Load recordings, knowledge, tasks, entities, reviews, threads and monitor asset identities on LibrarySnapshotLoader's actor.",
+    "Show loading/retry state; keep navigation and Settings available.",
+    "Keep content creation disabled until the first complete snapshot so temporary empty arrays cannot overwrite saved data.",
+    "Coalesce initial reads and suppress late publication after shutdown. Preserve configured roots, backend settings, library files and existing migration behavior.",
+    "Retain event-driven monitoring; add no idle polling."
+  ],
+  "regressions": [
+    "slowCloudStartupKeepsMainActorResponsiveAndPreservesLibrary",
+    "cloudStartupFailureCanRetryWithoutPublishingAnEmptyReadyLibrary",
+    "closingDuringCloudStartupDoesNotPublishTheLateRead",
+    "libraryMonitorDeliversFileChangesAndDoesNoIdleRefresh"
+  ],
+  "acceptanceStillRequired": "Install the new signed package on the owner's M5 and confirm the window/loading state appears while the real iCloud library hydrates. No physical M5 UI result or video is claimed by these headless tests.",
+  "distribution": "Existing Developer ID signing workflow. Notarization and TestFlight still require credentials on the owner's other Mac. No credential export, security bypass, user-library test fixture or recording is authorized."
+}

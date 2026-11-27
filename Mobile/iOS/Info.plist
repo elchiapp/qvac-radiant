@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>DropSift</string>
+	<string>QVAC Radiant</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -25,11 +25,11 @@
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>DropSift records voice messages you choose to capture.</string>
+	<string>QVAC Radiant records voice messages you choose to capture.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>DropSift imports images you select into your knowledge library.</string>
+	<string>QVAC Radiant imports images you select into your knowledge library.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>DropSift transcribes your voice messages on this device.</string>
+	<string>QVAC Radiant transcribes your voice messages on this device.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>audio</string>

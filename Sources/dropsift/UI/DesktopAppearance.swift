@@ -19,6 +19,8 @@ struct DesktopAppearanceModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
+            .tint(AppPalette.accent)
+            .accentColor(AppPalette.accent)
             .preferredColorScheme(AppAppearance.resolve(storedAppearance).colorScheme)
             .onAppear { DesktopAppearance.apply(AppAppearance.resolve(storedAppearance)) }
             .onChange(of: storedAppearance) { _, value in
@@ -40,7 +42,7 @@ struct DesktopAppearanceSettings: View {
             }
             .pickerStyle(.segmented)
             .accessibilityIdentifier("appearance-picker")
-            Text("System follows your Mac. Light and Dark apply only to DropSift.")
+            Text("System follows your Mac. Light and Dark apply only to QVAC Radiant.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }

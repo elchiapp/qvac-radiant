@@ -38,13 +38,13 @@ final class WatchPhoneBridge: NSObject, ObservableObject {
 
     func refreshLibrary() {
         guard WCSession.default.activationState == .activated else {
-            companionError = "Open DropSift on iPhone to sync."
+            companionError = "Open QVAC Radiant on iPhone to sync."
             return
         }
         guard WCSession.default.isReachable else {
             companionError = snapshot == .empty
-                ? "Open DropSift on the paired iPhone first."
-                : "Showing the last sync. Open DropSift on iPhone to refresh."
+                ? "Open QVAC Radiant on the paired iPhone first."
+                : "Showing the last sync. Open QVAC Radiant on iPhone to refresh."
             return
         }
         isRefreshing = true
@@ -72,7 +72,7 @@ final class WatchPhoneBridge: NSObject, ObservableObject {
         guard WCSession.default.activationState == .activated,
               WCSession.default.isReachable
         else {
-            companionError = "Open DropSift on iPhone to ask your library."
+            companionError = "Open QVAC Radiant on iPhone to ask your library."
             return
         }
         isAsking = true
@@ -109,7 +109,7 @@ final class WatchPhoneBridge: NSObject, ObservableObject {
         guard WCSession.default.activationState == .activated,
               WCSession.default.isReachable
         else {
-            companionError = "Open DropSift on iPhone to update tasks."
+            companionError = "Open QVAC Radiant on iPhone to update tasks."
             return
         }
         WCSession.default.sendMessage(

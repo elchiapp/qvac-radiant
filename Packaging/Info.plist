@@ -5,7 +5,7 @@
     <key>CFBundleDevelopmentRegion</key>
     <string>en</string>
     <key>CFBundleDisplayName</key>
-    <string>DropSift</string>
+    <string>QVAC Radiant</string>
     <key>CFBundleExecutable</key>
     <string>dropsift</string>
     <key>CFBundleIconFile</key>
@@ -15,13 +15,13 @@
     <key>CFBundleInfoDictionaryVersion</key>
     <string>6.0</string>
     <key>CFBundleName</key>
-    <string>DropSift</string>
+    <string>QVAC Radiant</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0.63</string>
+    <string>1.0.69</string>
     <key>CFBundleVersion</key>
-    <string>2026101902</string>
+    <string>2026102102</string>
     <key>LSMinimumSystemVersion</key>
     <string>15.0</string>
     <key>NSHighResolutionCapable</key>
@@ -34,8 +34,8 @@
         <true/>
     </dict>
     <key>NSMicrophoneUsageDescription</key>
-    <string>DropSift records your microphone for local transcription. Saved recordings may sync through your iCloud Drive library.</string>
+    <string>QVAC Radiant records your microphone for local transcription. Saved recordings may sync through your iCloud Drive library.</string>
     <key>NSAudioCaptureUsageDescription</key>
-    <string>DropSift records audio from your Mac for local transcription. Saved recordings may sync through your iCloud Drive library.</string>
+    <string>QVAC Radiant records audio from your Mac for local transcription. Saved recordings may sync through your iCloud Drive library.</string>
 </dict>
 </plist>

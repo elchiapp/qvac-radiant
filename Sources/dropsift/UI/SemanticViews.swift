@@ -62,7 +62,8 @@ struct TasksView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Tasks")
                             .font(.title2.bold())
-                        Text("\(model.tasks.filter { !$0.isCompleted }.count) open")
+                            .accessibilityIdentifier("tasks-list-title")
+                        Text(model.isLoadingLibrary ? "Loading…" : "\(model.tasks.filter { !$0.isCompleted }.count) open")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -74,6 +75,7 @@ struct TasksView: View {
                         .buttonStyle(.plain)
                         Button("Done") { endSelecting() }
                             .buttonStyle(.borderedProminent)
+                            .tint(AppPalette.action)
                     } else {
                         Menu {
                             Picker("Sort", selection: $sort) {
@@ -108,18 +110,22 @@ struct TasksView: View {
 
                 Divider()
 
-                if visibleTasks.isEmpty {
+                if model.isLoadingLibrary {
+                    ProgressView("Loading tasks…")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if visibleTasks.isEmpty {
                     ContentUnavailableView {
                         Label("No tasks", systemImage: "checklist")
                     } description: {
                         Text(
                             showCompleted
-                                ? "Create one, or let DropSift find action items while it processes your knowledge."
+                                ? "Create one, or let QVAC Radiant find action items while it processes your knowledge."
                                 : "There are no open tasks."
                         )
                     } actions: {
                         Button("New task") { model.createTask() }
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     if isSelecting {
                         List {
@@ -159,7 +165,7 @@ struct TasksView: View {
                                     .padding(.horizontal, 6)
                                     .background(
                                         model.selectedTaskID == task.id
-                                            ? Color.accentColor.opacity(0.18)
+                                            ? AppPalette.accent.opacity(0.10)
                                             : Color.clear,
                                         in: RoundedRectangle(cornerRadius: 8)
                                     )
@@ -181,6 +187,7 @@ struct TasksView: View {
                 }
             }
             .frame(minWidth: 330, idealWidth: 380, maxWidth: 460)
+            .frame(maxHeight: .infinity, alignment: .top)
 
             Group {
                 if let task = model.tasks.first(
@@ -196,6 +203,7 @@ struct TasksView: View {
             }
             .frame(minWidth: 520, maxWidth: .infinity, maxHeight: .infinity)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onChange(of: visibleTasks.map(\.id)) { _, visibleIDs in
             selection.formIntersection(Set(visibleIDs))
         }
@@ -345,7 +353,7 @@ private struct TaskRow: View {
                         : "circle"
                 )
                 .font(.title3)
-                .foregroundStyle(task.isCompleted ? .green : .secondary)
+                .foregroundStyle(task.isCompleted ? AppPalette.success : Color.secondary)
             }
             .buttonStyle(.plain)
             .help(task.isCompleted ? "Mark open" : "Mark complete")
@@ -440,7 +448,7 @@ private struct TaskEditor: View {
                         )
                     }
                     .buttonStyle(.borderedProminent)
-                    .tint(task.isCompleted ? .secondary : .green)
+                    .tint(task.isCompleted ? Color.secondary : AppPalette.success)
                 }
 
                 HStack(spacing: 24) {
@@ -473,7 +481,7 @@ private struct TaskEditor: View {
                         .frame(minHeight: 180)
                         .padding(8)
                         .background(
-                            Color(nsColor: .textBackgroundColor),
+                            AppPalette.canvas,
                             in: RoundedRectangle(cornerRadius: 10)
                         )
                 }
@@ -499,6 +507,7 @@ private struct TaskEditor: View {
                         model.saveTask(updated)
                     }
                     .buttonStyle(.borderedProminent)
+                    .tint(AppPalette.action)
                     .disabled(
                         title.trimmingCharacters(in: .whitespacesAndNewlines)
                             .isEmpty
@@ -539,7 +548,8 @@ struct SemanticEntitiesView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(kind.displayName)
                             .font(.title2.bold())
-                        Text("\(entities.count) saved")
+                            .accessibilityIdentifier("entities-list-title")
+                        Text(model.isLoadingLibrary ? "Loading…" : "\(entities.count) saved")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -551,6 +561,7 @@ struct SemanticEntitiesView: View {
                         .buttonStyle(.plain)
                         Button("Done") { endSelecting() }
                             .buttonStyle(.borderedProminent)
+                            .tint(AppPalette.action)
                     } else {
                         Button {
                             isSelecting = true
@@ -571,7 +582,10 @@ struct SemanticEntitiesView: View {
 
                 Divider()
 
-                if entities.isEmpty {
+                if model.isLoadingLibrary {
+                    ProgressView("Loading \(kind.displayName.lowercased())…")
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else if entities.isEmpty {
                     ContentUnavailableView {
                         Label(
                             "No \(kind.displayName.lowercased()) yet",
@@ -579,13 +593,14 @@ struct SemanticEntitiesView: View {
                         )
                     } description: {
                         Text(
-                            "DropSift will suggest meaningful \(kind.displayName.lowercased()) as it processes your recordings and files."
+                            "QVAC Radiant will suggest meaningful \(kind.displayName.lowercased()) as it processes your recordings and files."
                         )
                     } actions: {
                         Button("Add \(kind.singularName.lowercased())") {
                             model.createEntity(kind: kind)
                         }
                     }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
                     if isSelecting {
                         List {
@@ -626,7 +641,7 @@ struct SemanticEntitiesView: View {
                                     .padding(.horizontal, 6)
                                     .background(
                                         model.selectedEntityID == entity.id
-                                            ? Color.accentColor.opacity(0.18)
+                                            ? AppPalette.accent.opacity(0.10)
                                             : Color.clear,
                                         in: RoundedRectangle(cornerRadius: 8)
                                     )
@@ -662,6 +677,7 @@ struct SemanticEntitiesView: View {
                 }
             }
             .frame(minWidth: 310, idealWidth: 360, maxWidth: 430)
+            .frame(maxHeight: .infinity, alignment: .top)
 
             Group {
                 if let entity = entities.first(
@@ -680,6 +696,7 @@ struct SemanticEntitiesView: View {
             }
             .frame(minWidth: 520, maxWidth: .infinity, maxHeight: .infinity)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onAppear {
             if !entities.contains(where: { $0.id == model.selectedEntityID }) {
                 model.selectedEntityID = entities.first?.id
@@ -866,7 +883,7 @@ private struct SemanticEntityEditor: View {
                         .frame(minHeight: 180)
                         .padding(8)
                         .background(
-                            Color(nsColor: .textBackgroundColor),
+                            AppPalette.canvas,
                             in: RoundedRectangle(cornerRadius: 10)
                         )
                 }
@@ -896,6 +913,7 @@ private struct SemanticEntityEditor: View {
                         model.saveEntity(updated)
                     }
                     .buttonStyle(.borderedProminent)
+                    .tint(AppPalette.action)
                     .disabled(
                         name.trimmingCharacters(in: .whitespacesAndNewlines)
                             .isEmpty
@@ -974,8 +992,8 @@ private struct PriorityBadge: View {
     private var color: Color {
         switch priority {
         case .low: .secondary
-        case .medium: .blue
-        case .high: .orange
+        case .medium: AppPalette.secondaryAccent
+        case .high: AppPalette.warning
         case .urgent: .red
         }
     }
@@ -1032,7 +1050,7 @@ struct ItemSemanticInsightsView: View {
         }
         .padding(14)
         .background(
-            Color(nsColor: .controlBackgroundColor).opacity(0.7),
+            AppPalette.surface.opacity(0.7),
             in: RoundedRectangle(cornerRadius: 12)
         )
     }
@@ -1098,6 +1116,7 @@ private struct SemanticReviewContents: View {
                     )
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(AppPalette.action)
                 .disabled(selectedIDs.isEmpty)
             }
         }

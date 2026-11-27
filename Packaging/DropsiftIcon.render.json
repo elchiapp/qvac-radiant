@@ -1,9 +1,9 @@
 {
   "renderer": "Apple Core Graphics; built-in imagegen master",
   "sha256": {
-    "Packaging/DropsiftIconMaster.png": "8b8eb78f7963f4b7380c1514f8f05e70aa239b92fc338eff9be1e419952d65ea",
-    "Packaging/DropsiftIcon.png": "62b3212b97289733c0166c2f8d0eb356f8918aec37cba4c5cb6cab59c04ad6bf",
-    "Mobile/Assets/MobileAssets.xcassets/AppIcon.appiconset/AppIcon-1024.png": "7924a624a3e745630531491b4f7ed92aeb594008f5f372413b3bbe0ace547b00",
-    "Mobile/Assets/WatchAssets.xcassets/AppIcon.appiconset/WatchIcon-1024.png": "7924a624a3e745630531491b4f7ed92aeb594008f5f372413b3bbe0ace547b00"
+    "Packaging/DropsiftIconMaster.png": "c533825d29a45f40eaf4d4cd579fdf9e755bd78df2a99ab48be424158caea869",
+    "Packaging/DropsiftIcon.png": "3e9b95af5cdb4fd353a7477fd0d48598e2419d99f74f8e7399ac0b272204685b",
+    "Mobile/Assets/MobileAssets.xcassets/AppIcon.appiconset/AppIcon-1024.png": "3ee4e29abd5ee77cbaf159dfc9444df285fe981ae1ae3383fbab9aa0b9082d74",
+    "Mobile/Assets/WatchAssets.xcassets/AppIcon.appiconset/WatchIcon-1024.png": "3ee4e29abd5ee77cbaf159dfc9444df285fe981ae1ae3383fbab9aa0b9082d74"
   }
 }

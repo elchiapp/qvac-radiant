@@ -38,7 +38,8 @@ struct MobileRootView: View {
             }
             .tag(MobileTab.ask)
         }
-        .tint(.indigo)
+        .tint(AppPalette.accent)
+        .accentColor(AppPalette.accent)
         .preferredColorScheme(AppAppearance.resolve(storedAppearance).colorScheme)
         .overlay(alignment: .top) {
             if let label = model.importState.label
@@ -58,7 +59,7 @@ struct MobileRootView: View {
             }
         }
         .alert(
-            "DropSift",
+            "QVAC Radiant",
             isPresented: Binding(
                 get: {
                     model.errorMessage != nil
@@ -104,7 +105,7 @@ private struct MobileOrganizeView: View {
                         title: "Tasks",
                         subtitle: "\(model.tasks.filter { !$0.isCompleted }.count) open",
                         icon: "checklist",
-                        color: .indigo
+                        color: AppPalette.accent
                     )
                 }
             }
@@ -131,7 +132,7 @@ private struct MobileOrganizeView: View {
                     }
                 }
                 .accessibilityIdentifier("appearance-picker")
-                Text("System follows your iPhone. This choice applies only to DropSift.")
+                Text("System follows your iPhone. This choice applies only to QVAC Radiant.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -155,12 +156,12 @@ private struct MobileOrganizeView: View {
 
     private func color(for kind: SharedSemanticEntityKind) -> Color {
         switch kind {
-        case .person: .blue
-        case .place: .green
-        case .event: .red
-        case .organization: .orange
-        case .project: .purple
-        case .topic: .teal
+        case .person: AppPalette.accent
+        case .place: AppPalette.accent
+        case .event: AppPalette.secondaryAccent
+        case .organization: AppPalette.secondaryAccent
+        case .project: AppPalette.accent
+        case .topic: AppPalette.accent
         }
     }
 }
@@ -246,7 +247,7 @@ private struct MobileTasksView: View {
                     "No tasks",
                     systemImage: "checklist",
                     description: Text(
-                        "Create one, or accept an action item DropSift finds while processing your knowledge."
+                        "Create one, or accept an action item QVAC Radiant finds while processing your knowledge."
                     )
                 )
             } else {
@@ -265,7 +266,7 @@ private struct MobileTasksView: View {
                                 )
                                 .font(.title3)
                                 .foregroundStyle(
-                                    task.isCompleted ? .green : .secondary
+                                    task.isCompleted ? AppPalette.success : Color.secondary
                                 )
                             }
                             .buttonStyle(.plain)
@@ -542,7 +543,7 @@ private struct MobileEntitiesView: View {
                     "No \(kind.displayName.lowercased()) yet",
                     systemImage: kind.systemImage,
                     description: Text(
-                        "DropSift will suggest them while processing recordings and files."
+                        "QVAC Radiant will suggest them while processing recordings and files."
                     )
                 )
             } else {
@@ -881,6 +882,7 @@ private struct MobileSemanticReviewContents: View {
                     )
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(AppPalette.action)
                 .disabled(selectedIDs.isEmpty)
             }
         }

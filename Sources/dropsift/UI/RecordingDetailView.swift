@@ -40,14 +40,14 @@ struct RecordingDetailView: View {
     @State private var correctionDraft: TerminologyCorrectionDraft?
     @State private var copyConfirmation: String?
 
-    init(model: AppModel, recording: RecordingItem) {
+    init(model: AppModel, recording: RecordingItem, initialSection: RecordingDetailSection? = nil) {
         self.model = model
         self.recording = recording
         _title = State(initialValue: recording.title)
         _notes = State(initialValue: recording.notes)
         _speakerNames = State(initialValue: recording.speakerNames)
         _selectedSection = State(
-            initialValue: recording.summary == nil ? .transcript : .summary
+            initialValue: initialSection ?? (recording.summary == nil ? .transcript : .summary)
         )
         _showingNotesPanel = State(
             initialValue: ItemDetailLayoutPolicy.notesStartExpanded(
@@ -84,7 +84,7 @@ struct RecordingDetailView: View {
                                 )
                             )
                             .background(
-                                Color(nsColor: .controlBackgroundColor)
+                                AppPalette.surface
                             )
                             .shadow(color: .black.opacity(0.18), radius: 18)
                             .transition(
@@ -98,7 +98,7 @@ struct RecordingDetailView: View {
                     value: savedNotesPresented.wrappedValue
                 )
         }
-        .background(Color(nsColor: .textBackgroundColor))
+        .background(AppPalette.canvas)
         .onChange(of: recording.title) { oldTitle, newTitle in
             if title == oldTitle {
                 title = newTitle
@@ -167,7 +167,7 @@ struct RecordingDetailView: View {
             }
         } message: { segment in
             Text(
-                "Everything from \(TranscriptDocument.clock(segment.startMs)) onward becomes a separate timeline item. DropSift splits and rebases the transcript and audio tracks; the untouched source audio remains in this item’s folder for recovery."
+                "Everything from \(TranscriptDocument.clock(segment.startMs)) onward becomes a separate timeline item. QVAC Radiant splits and rebases the transcript and audio tracks; the untouched source audio remains in this item’s folder for recovery."
             )
         }
     }
@@ -208,16 +208,20 @@ struct RecordingDetailView: View {
     private var recordingContent: some View {
         VStack(spacing: 0) {
             header
+                .fixedSize(horizontal: false, vertical: true)
             Divider()
             sectionPicker
             Divider()
             selectedSectionContent
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 10) {
             TextField("Meeting title", text: $title)
+                .accessibilityIdentifier("recording-detail-title")
                 .textFieldStyle(.plain)
                 .font(.title2.weight(.semibold))
                 .onSubmit {
@@ -256,6 +260,7 @@ struct RecordingDetailView: View {
                     Label("Ask about this recording", systemImage: "sparkles")
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(AppPalette.action)
 
                 recordingControl
                 actionsMenu
@@ -263,7 +268,7 @@ struct RecordingDetailView: View {
                 if let copyConfirmation {
                     Label("\(copyConfirmation) copied", systemImage: "checkmark.circle.fill")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.green)
+                        .foregroundStyle(AppPalette.success)
                         .transition(.opacity)
                 }
 
@@ -587,7 +592,7 @@ struct RecordingDetailView: View {
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 8)
-        .background(Color(nsColor: .controlBackgroundColor).opacity(0.55))
+        .background(AppPalette.surface.opacity(0.55))
     }
 
     @ViewBuilder
@@ -702,6 +707,7 @@ struct RecordingDetailView: View {
                     model.regenerateSummary(for: recording)
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(AppPalette.action)
                 .disabled(recording.transcript == nil)
             }
         }
@@ -787,7 +793,7 @@ struct RecordingDetailView: View {
                 }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(nsColor: .controlBackgroundColor))
+        .background(AppPalette.surface)
     }
 
     @ViewBuilder
@@ -861,7 +867,7 @@ struct RecordingDetailView: View {
             } description: {
                 Text(
                     model.transcriptionStatus
-                        ?? "DropSift will transcribe this recording locally. The first run downloads the speech model."
+                        ?? "QVAC Radiant will transcribe this recording with the selected models already verified during setup."
                 )
             }
         }
@@ -1033,8 +1039,8 @@ private struct TranscriptSegmentRow: View {
     }
 
     private var speakerColor: Color {
-        if segment.speaker == "me" { return .indigo }
-        let palette: [Color] = [.orange, .teal, .pink, .purple, .green, .blue]
+        if segment.speaker == "me" { return AppPalette.accent }
+        let palette = AppPalette.speakers
         let value = segment.speaker.unicodeScalars.reduce(0) {
             $0 + Int($1.value)
         }
@@ -1075,7 +1081,7 @@ private struct TerminologyCorrectionEditor: View {
                 Text("Correct terminology")
                     .font(.title2.weight(.semibold))
                 Text(
-                    "DropSift will use this correction for every whole-word occurrence in this recording, including search, summaries, extracted details, and AI answers."
+                    "QVAC Radiant will use this correction for every whole-word occurrence in this recording, including search, summaries, extracted details, and AI answers."
                 )
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1109,6 +1115,7 @@ private struct TerminologyCorrectionEditor: View {
                     dismiss()
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(AppPalette.action)
                 .keyboardShortcut(.defaultAction)
                 .disabled(
                     source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -1273,6 +1280,7 @@ private struct SpeakerNamesEditor: View {
                     dismiss()
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(AppPalette.action)
                 .keyboardShortcut(.defaultAction)
             }
         }

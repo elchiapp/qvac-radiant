@@ -1,6 +1,8 @@
 import bareProcess from 'bare-process'
 import fs from 'bare-fs'
 import path from 'bare-path'
+import crypto from 'bare-crypto'
+import { Buffer } from 'bare-buffer'
 import {
   QWEN3_5_2B_MULTIMODAL_Q4_K_M,
   QWEN3_5_4B_MULTIMODAL_Q4_K_M,
@@ -11,6 +13,8 @@ import {
   PARAKEET_TDT_0_6B_V3_Q8_0,
   PARAKEET_SORTFORMER_4SPK_V2_1_Q8_0,
   OCR_LATIN,
+  OCR_CRAFT,
+  downloadAsset,
   getLoadedModelInfo,
   getModelInfo,
   close,
@@ -20,13 +24,43 @@ import { llmPlugin } from '@qvac/inference/llamacpp-completion/plugin'
 import { parakeetPlugin } from '@qvac/inference/parakeet-transcription/plugin'
 import { ocrPlugin } from '@qvac/inference/ggml-ocr/plugin'
 import { stream as engineStream } from '@qvac/inference/engine'
-import { stageParakeetCoreML } from './speech-models.mjs'
 import { structuredResponseFormat } from './structured-output.mjs'
 import { parseSpeakerTurns } from './diarization.mjs'
 import { FabricSpeech } from './fabric-speech.mjs'
 import { speechOptions, speechConfiguration, speechFingerprint, pcmSummary, speechStatsDelta, speechDiagnostics, configureSpeechEnvironment, TRANSCRIBEPSY_SOURCE } from './speech-options.mjs'
+import { models as modelCatalog } from '@qvac/inference/models'
+import { SelectedAssets, exactLanguageSource } from './selected-assets.mjs'
 
 globalThis.process = bareProcess
+const sdkVersion = JSON.parse(fs.readFileSync(path.join(bareProcess.cwd(), 'node_modules/@qvac/inference/package.json'), 'utf8')).version
+
+const selectedAssets = new SelectedAssets({ fs, path, crypto, Buffer,
+  root: bareProcess.env.DROPSIFT_QVAC_MODEL_ROOT ?? JSON.parse(fs.readFileSync(bareProcess.env.QVAC_CONFIG_PATH, 'utf8')).cacheDirectory,
+  download: (source, onProgress) => downloadAsset({ assetSrc: source, onProgress,
+    requireHttpChecksum: true, requireSecureTransport: true }) })
+function assetOptions (params, onProgress) { return { allowDownloads: params.allowDownloads === true, onProgress } }
+
+async function stageSelectedEncoder (source, params, onProgress) {
+  const root = path.join(selectedAssets.root, 'parakeet-selected-coreml')
+  const files = [['PARAKEET_TDT_COREMLDATA', 'analytics/coremldata.bin'], ['PARAKEET_TDT_COREMLDATA_1', 'coremldata.bin'],
+    ['PARAKEET_TDT_METADATA', 'metadata.json'], ['PARAKEET_TDT_MODEL', 'model.mil'], ['PARAKEET_TDT_WEIGHT', 'weights/weight.bin']]
+  for (const [name, relative] of files) {
+    const entry = modelCatalog.find(entry => entry.name === name)
+    if (!entry) throw new Error(`[MODEL_SETUP_REQUIRED] Encoder asset unavailable: ${name}`)
+    const descriptor = { ...entry, src: `registry://${entry.registrySource}/${entry.registryPath}` }
+    const local = await selectedAssets.require(descriptor, assetOptions(params, onProgress))
+    const target = path.join(root, 'parakeet-tdt-0.6b-v3-encoder.mlmodelc', relative)
+    fs.mkdirSync(path.dirname(target), { recursive: true })
+    if (!selectedAssets.valid(target, descriptor)) {
+      if (fs.existsSync(target)) throw new Error(`[MODEL_SETUP_REQUIRED] Staged encoder is damaged: ${name}`)
+      fs.linkSync(local, target)
+    }
+  }
+  const target = path.join(root, 'parakeet-tdt-0.6b-v3.q8_0.gguf')
+  if (!fs.existsSync(target)) fs.linkSync(source, target)
+  if (!selectedAssets.valid(target, PARAKEET_TDT_0_6B_V3_Q8_0)) throw new Error('[MODEL_SETUP_REQUIRED] Staged Parakeet weights are damaged')
+  return target
+}
 
 const {
   completion,
@@ -46,6 +80,24 @@ const loaded = {
   transcription: null,
   diarization: null,
   ocr: null
+}
+const selectedParams = {}
+
+async function verifySelected (kind) {
+  const params = selectedParams[kind]
+  if (!params) throw new Error('[MODEL_SETUP_REQUIRED] No selected model was prepared')
+  if (kind === 'llm') await selectedAssets.require(exactLanguageSource(params.modelID, llmModelsById))
+  else if (kind === 'ocr') {
+    await selectedAssets.require(OCR_LATIN)
+    await selectedAssets.require(OCR_CRAFT)
+  } else if (kind === 'diarization') await selectedAssets.require(PARAKEET_SORTFORMER_4SPK_V2_1_Q8_0)
+  else {
+    const options = speechOptions(params)
+    const descriptor = options.model === 'transcribepsy' ? TRANSCRIBEPSY_SOURCE : PARAKEET_TDT_0_6B_V3_Q8_0
+    const source = options.modelPath ?? await selectedAssets.require(descriptor)
+    if (options.modelPath && !selectedAssets.valid(source, descriptor)) throw new Error('[MODEL_SETUP_REQUIRED] Selected speech file changed')
+    if (options.acceleration === 'coreml') await stageSelectedEncoder(source, {}, () => {})
+  }
 }
 const loading = {
   llm: null,
@@ -180,15 +232,15 @@ async function unload (kind) {
 }
 
 async function prepareLLM (id, params) {
-  const requested = llmModelsById[params.modelID] ??
-    llmModels[params.modelSize] ??
-    llmModels['2B']
+  const requested = exactLanguageSource(params.modelID ?? llmModels[params.modelSize]?.name,
+    params.modelID ? llmModelsById : Object.fromEntries(Object.values(llmModels).map(source => [source.name, source])))
+  if (loaded.llm && selectedParams.llm?.modelID !== params.modelID) await unload('llm')
   await prepareModel(
     'llm',
     id,
     'Downloading QVAC language model',
-    onProgress => loadModel({
-      modelSrc: requested,
+    async onProgress => loadModel({
+      modelSrc: await selectedAssets.require(requested, assetOptions(params, onProgress)),
       modelType: 'llamacpp-completion',
       modelConfig: {
         ctx_size: Math.max(16384, Math.min(262144, params.contextTokens ?? 32768)),
@@ -202,9 +254,12 @@ async function prepareLLM (id, params) {
       onProgress
     })
   )
+  selectedParams.llm = { ...params, modelID: params.modelID ?? Object.keys(llmModelsById).find(key => llmModelsById[key] === requested) }
+  await verifySelected('llm')
 }
 
 async function complete (id, params) {
+  await verifySelected('llm')
   if (!loaded.llm) throw new Error('QVAC language model is not loaded.')
   const history = [
     { role: 'system', content: (params.systemPrompt ?? '') + '\n/no_think' },
@@ -258,13 +313,13 @@ async function prepareTranscription (id, params = {}) {
       async onProgress => {
         // Registry downloads can include Core ML companions automatically. Do not
         // let cache contents silently override the measured Metal default.
-        const hasLocalSidecar = options.modelPath && fs.existsSync(path.join(path.dirname(options.modelPath), 'parakeet-tdt-0.6b-v3-encoder.mlmodelc'))
-        const source = options.acceleration === 'coreml' && !hasLocalSidecar
-          ? await stageParakeetCoreML({ modelPath: options.modelPath, onProgress })
-          : options.modelPath ?? (options.model === 'transcribepsy' ? TRANSCRIBEPSY_SOURCE : PARAKEET_TDT_0_6B_V3_Q8_0)
+        let source = options.modelPath ?? await selectedAssets.require(
+          options.model === 'transcribepsy' ? TRANSCRIBEPSY_SOURCE : PARAKEET_TDT_0_6B_V3_Q8_0,
+          assetOptions(params, onProgress))
+        if (options.acceleration === 'coreml') source = await stageSelectedEncoder(source, params, onProgress)
         const config = speechConfiguration(options)
         if (options.route === 'fabricDirect') {
-          const local = await localSpeechSource(source, options.model === 'parakeet' && options.acceleration !== 'coreml' ? 'PARAKEET_TDT_0_6B_V3_Q8_0' : null, config, onProgress)
+          const local = source
           const model = new FabricSpeech(local, options)
           try { await model.load() } catch (error) { await model.destroy().catch(() => {}); throw error }
           directSpeech.transcription = model
@@ -280,10 +335,13 @@ async function prepareTranscription (id, params = {}) {
     )
     speechKeys.transcription = key
     preparedSpeechOptions.transcription = options
+    selectedParams.transcription = params
+    await verifySelected('transcription')
   } finally { if (preparingSpeechKeys.transcription === key) preparingSpeechKeys.transcription = null }
 }
 
 async function transcribeAudio (id, params) {
+  await verifySelected('transcription')
   if (!loaded.transcription) {
     throw new Error('QVAC transcription model is not loaded.')
   }
@@ -345,15 +403,16 @@ async function prepareDiarization (id, params = {}) {
       'Downloading QVAC speaker model',
       async onProgress => {
         const config = speechConfiguration(options)
+        const source = await selectedAssets.require(PARAKEET_SORTFORMER_4SPK_V2_1_Q8_0, assetOptions(params, onProgress))
         if (options.route === 'fabricDirect') {
-          const local = await localSpeechSource(PARAKEET_SORTFORMER_4SPK_V2_1_Q8_0, 'PARAKEET_SORTFORMER_4SPK_V2_1_Q8_0', config, onProgress)
+          const local = source
           const model = new FabricSpeech(local, options)
           try { await model.load() } catch (error) { await model.destroy().catch(() => {}); throw error }
           directSpeech.diarization = model
           return 'fabric-direct:sortformer'
         }
         return loadModel({
-        modelSrc: PARAKEET_SORTFORMER_4SPK_V2_1_Q8_0,
+        modelSrc: source,
         modelType: 'parakeet-transcription',
         modelConfig: config,
         onProgress
@@ -361,10 +420,13 @@ async function prepareDiarization (id, params = {}) {
     )
     speechKeys.diarization = key
     preparedSpeechOptions.diarization = options
+    selectedParams.diarization = params
+    await verifySelected('diarization')
   } finally { if (preparingSpeechKeys.diarization === key) preparingSpeechKeys.diarization = null }
 }
 
 async function diarizeAudio (id, params) {
+  await verifySelected('diarization')
   if (!loaded.diarization) {
     throw new Error('QVAC diarization model is not loaded.')
   }
@@ -382,15 +444,16 @@ async function diarizeAudio (id, params) {
   send({ id, type: 'result', turns, text: result })
 }
 
-async function prepareOCR (id) {
+async function prepareOCR (id, params = {}) {
   await prepareModel(
     'ocr',
     id,
     'Downloading QVAC OCR model',
-    onProgress => loadModel({
-      modelSrc: OCR_LATIN,
+    async onProgress => loadModel({
+      modelSrc: await selectedAssets.require(OCR_LATIN, assetOptions(params, onProgress)),
       modelType: 'ggml-ocr',
       modelConfig: {
+        detectorModelSrc: await selectedAssets.require(OCR_CRAFT, assetOptions(params, onProgress)),
         magRatio: 1.5,
         defaultRotationAngles: [90, 180, 270],
         contrastRetry: true,
@@ -401,9 +464,12 @@ async function prepareOCR (id) {
       onProgress
     })
   )
+  selectedParams.ocr = params
+  await verifySelected('ocr')
 }
 
 async function extractImageText (id, params) {
+  await verifySelected('ocr')
   if (!loaded.ocr) throw new Error('QVAC OCR model is not loaded.')
   const result = ocr({
     modelId: loaded.ocr,
@@ -425,8 +491,11 @@ async function handle (request) {
   const { id, method, params = {} } = request
   try {
     switch (method) {
+      case 'modelAvailabilityStats':
+        send({ id, type: 'result', text: JSON.stringify({ downloadRequests: selectedAssets.downloadRequests }) })
+        break
       case 'ping':
-        send({ id, type: 'result', text: 'QVAC inference 0.21.1 ready' })
+        send({ id, type: 'result', text: `QVAC inference ${sdkVersion} ready` })
         break
       case 'prepareLLM':
         await prepareLLM(id, params)
@@ -438,7 +507,8 @@ async function handle (request) {
         await prepareTranscription(id, params)
         break
       case 'prepareSpeechAssets': {
-        const model = await stageParakeetCoreML({ modelPath: params.speechModelPath })
+        const source = params.speechModelPath ?? await selectedAssets.require(PARAKEET_TDT_0_6B_V3_Q8_0, assetOptions(params))
+        const model = await stageSelectedEncoder(source, params, () => {})
         send({ id, type: 'result', model })
         break
       }
@@ -452,7 +522,7 @@ async function handle (request) {
         await diarizeAudio(id, params)
         break
       case 'prepareOCR':
-        await prepareOCR(id)
+        await prepareOCR(id, params)
         break
       case 'extractImageText':
         await extractImageText(id, params)

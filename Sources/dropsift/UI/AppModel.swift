@@ -164,6 +164,9 @@ final class AppModel: ObservableObject {
     }
 
     @Published var section: Section = .capture
+    @Published private(set) var isLoadingLibrary = true
+    @Published private(set) var hasLoadedInitialLibrary = false
+    @Published private(set) var libraryLoadError: String?
     @Published var recordings: [RecordingItem]
     @Published var selectedRecordingID: String?
     @Published var knowledgeItems: [KnowledgeItem]
@@ -230,17 +233,50 @@ final class AppModel: ObservableObject {
     let root: URL
     let knowledgeRoot: URL
     let deviceProfile: DeviceProfile
+    let dictation: DictationController
+    let globalShortcuts: GlobalShortcutController
+    let modelReadiness: ModelReadiness
+    private var readinessObservation: AnyCancellable?
+    private var readyActivationTask: Task<Void, Never>?
+    private var modelSetupTask: Task<Void, Never>?
+    private var servicesRequested = false
+    private var setupIsShuttingDown = false
+    @Published private(set) var boundModelSetup: SelectedModelSetup?
+    @Published private(set) var speakerDetectionEnabled: Bool
+    var canUseWorkspace: Bool {
+        hasLoadedInitialLibrary && modelReadiness.isReady && modelReadiness.selection == selectedModelSetup
+            && (!servicesRequested || boundModelSetup == selectedModelSetup)
+    }
+    var canChangeModelSelection: Bool {
+        !isAnswering && !isRecording && !dictation.isCapturing
+            && transcriptionProcessingID == nil && ingestionState == nil
+    }
+    var selectedModelSetup: SelectedModelSetup {
+        .init(backend: aiBackend, language: selectedModelPlan,
+            speech: qvacSpeechSettings, diarization: speakerDetectionEnabled)
+    }
+
+    @discardableResult
+    private func requireWorkspaceReady() -> Bool {
+        guard canUseWorkspace else {
+            appError = hasLoadedInitialLibrary ? ModelReadinessError.requiredModelsUnavailable.localizedDescription : "Your library is still loading."
+            return false
+        }
+        return true
+    }
 
     var onRecordingStateChange: ((Bool, String?) -> Void)?
     var onTranscriptionStateChange: ((String?) -> Void)?
     var onMeetingDetected: ((DetectedMeeting) -> Void)?
     var onMeetingEnded: ((DetectedMeeting) -> Void)?
 
-    private let transcription = TranscriptionCoordinator()
+    private let transcription: TranscriptionCoordinator
     private let meetingDetector = MeetingDetector()
     private let llm: LocalAIEngine
     private let chatStore: ChatStore
     private let semanticStore: SharedSemanticStore
+    private let preferences: UserDefaults
+    private let legacyPreferences: UserDefaults?
     private var session: RecordingSession?
     private var ticker: Timer?
     private var recordingStartedAt: Date?
@@ -250,9 +286,15 @@ final class AppModel: ObservableObject {
     private var knowledgeSaveTasks: [UUID: Task<Void, Never>] = [:]
     private var libraryChangeMonitor: LibraryChangeMonitor?
     private let libraryLoader: LibrarySnapshotLoader
+    private var initialLibraryTask: Task<Void, Never>?
+    private var startupServicesTask: Task<Void, Never>?
+    private var servicesStarted = false
+    private var initialAssetIdentities: [String: String] = [:]
     private var libraryLoadTask: Task<Void, Never>?
     private var libraryRefreshQueued = false
     private var queuedRefreshGeneratesTitles = false
+    private var stoppedRecordingsAwaitingRefresh: [String: RecordingItem] = [:]
+    private var outboxDictationSessionIDs = Set<String>()
     private var aiPreparationTask: Task<Void, Never>?
     private var aiPreparationID: UUID?
     private var aiDownloadStallTask: Task<Void, Never>?
@@ -299,18 +341,35 @@ final class AppModel: ObservableObject {
         Array(repeating: 0, count: audioLevelHistoryCount)
     }
 
-    init(root: URL) {
+    init(
+        root: URL,
+        libraryLoader: LibrarySnapshotLoader? = nil,
+        readiness: ModelReadiness? = nil,
+        defaults: UserDefaults = .standard
+    ) {
+        let preferences = defaults
+        let legacyPreferences = defaults === UserDefaults.standard ? Self.legacyDefaults : nil
+        self.preferences = preferences
+        self.legacyPreferences = legacyPreferences
+        transcription = TranscriptionCoordinator(
+            automaticTranscriptionOverride: defaults === UserDefaults.standard ? nil : true,
+            sendsNotifications: defaults === UserDefaults.standard,
+            runsConfiguredHooks: defaults === UserDefaults.standard,
+            requiresReadiness: true,
+            speakerDetectionOverride: defaults === UserDefaults.standard ? nil : false,
+            nativeEngineOverride: defaults === UserDefaults.standard ? nil : "parakeet"
+        )
         let profile = DeviceProfile.current
-        let storedModelID = UserDefaults.standard.string(forKey: Self.selectedModelKey)
-            ?? UserDefaults.standard.string(forKey: Self.legacySelectedModelKey)
-            ?? Self.legacyDefaults?.string(forKey: Self.legacySelectedModelKey)
+        let storedModelID = preferences.string(forKey: Self.selectedModelKey)
+            ?? preferences.string(forKey: Self.legacySelectedModelKey)
+            ?? legacyPreferences?.string(forKey: Self.legacySelectedModelKey)
         let selectedModel = AIModelCatalog.model(id: storedModelID)
         let modelPlan = AIModelCatalog.plan(for: selectedModel, device: profile)
-        let storedBackend = UserDefaults.standard.string(
+        let storedBackend = preferences.string(
             forKey: Self.selectedBackendKey
         )
         let selectedBackend = AIBackend(rawValue: storedBackend ?? "") ?? .native
-        let pausedDownloadSignature = UserDefaults.standard.string(
+        let pausedDownloadSignature = preferences.string(
             forKey: Self.pausedModelDownloadKey
         )
         let selectedDownloadSignature = Self.modelDownloadSignature(
@@ -321,27 +380,36 @@ final class AppModel: ObservableObject {
             pausedDownloadSignature == selectedDownloadSignature
 
         self.root = root
+        modelReadiness = readiness ?? ModelReadiness()
+        dictation = DictationController(
+            root: root, outputs: .load(from: defaults), defaults: defaults,
+            outboxRoot: defaults === UserDefaults.standard ? DictationOutbox.root
+                : root.deletingLastPathComponent().appendingPathComponent("DictationOutbox", isDirectory: true)
+        )
+        globalShortcuts = GlobalShortcutController(preferences: .load(from: defaults), defaults: defaults)
         knowledgeRoot = root.deletingLastPathComponent().appendingPathComponent(
             "Items",
             isDirectory: true
         )
         deviceProfile = profile
-        selectedModelID = selectedModel.id
+        selectedModelID = storedModelID ?? selectedModel.id
         selectedModelPlan = modelPlan
         aiBackend = selectedBackend
-        qvacSpeechSettings = QVACSpeechSettings.load()
+        qvacSpeechSettings = QVACSpeechSettings.load(from: defaults)
+        speakerDetectionEnabled = preferences.object(forKey: "dropsift.speakers.enabled") as? Bool
+            ?? (defaults === UserDefaults.standard ? Config.diarizationEnabled() : false)
         aiDownloadIsPaused = selectedDownloadIsPaused
         if selectedDownloadIsPaused {
-            aiDownloadProgress = UserDefaults.standard.double(
+            aiDownloadProgress = preferences.double(
                 forKey: Self.pausedModelDownloadProgressKey
             )
             aiDownloadCompletedBytes = Int64(
-                UserDefaults.standard.double(
+                preferences.double(
                     forKey: Self.pausedModelDownloadCompletedBytesKey
                 )
             )
             aiDownloadTotalBytes = Int64(
-                UserDefaults.standard.double(
+                preferences.double(
                     forKey: Self.pausedModelDownloadTotalBytesKey
                 )
             )
@@ -365,38 +433,74 @@ final class AppModel: ObservableObject {
             )
                 ? .downloaded
                 : .notDownloaded
-        meetingDetectionEnabled = UserDefaults.standard.object(
+        meetingDetectionEnabled = preferences.object(
             forKey: Self.meetingDetectionKey
-        ) as? Bool ?? true
+        ) as? Bool ?? (defaults === UserDefaults.standard)
 
-        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        try? FileManager.default.createDirectory(
-            at: knowledgeRoot,
-            withIntermediateDirectories: true
+        // Construct a usable workspace without opening any library content.
+        // Data(contentsOf:) can wait for iCloud hydration before AppKit runs.
+        recordings = []
+        knowledgeItems = []
+        tasks = []
+        entities = []
+        semanticReviews = []
+        threads = []
+        self.libraryLoader = libraryLoader ?? LibrarySnapshotLoader(
+            root: root, knowledgeRoot: knowledgeRoot,
+            migrateLegacyRecordings: defaults === UserDefaults.standard
         )
-        RecordingLibrary.copyLegacyRecordingsIfNeeded(to: root)
-        RecordingSession.clearStaleActiveMarkers(in: root)
-        let initialRecordings = RecordingLibrary.load(from: root, refreshGeneratedTitles: false)
-        let initialKnowledge = KnowledgeLibrary.load(from: knowledgeRoot, refreshGeneratedTitles: false)
-        recordings = initialRecordings
-        knowledgeItems = initialKnowledge
-        libraryLoader = LibrarySnapshotLoader(
-            root: root,
-            knowledgeRoot: knowledgeRoot,
-            recordings: initialRecordings,
-            knowledge: initialKnowledge
-        )
-        tasks = semanticStore.loadTasks()
-        entities = semanticStore.loadEntities()
-        semanticReviews = semanticStore.loadPendingReviews()
-        threads = chatStore.load().sorted { $0.updatedAt > $1.updatedAt }
-        selectedRecordingID = recordings.first?.id
-        selectedTaskID = tasks.first?.id
-        selectedEntityID = entities.first?.id
-        selectedTimelineItemID = nil
-        selectedThreadID = threads.first?.id
-        selectedTimelineItemID = timelineItems.first?.id
-        restoreAutomaticProcessingQueues()
+        dictation.canStart = { [weak self] in self?.canUseWorkspace == true }
+        modelReadiness.onReady = { [weak self] in self?.activateReadyServices() }
+        modelReadiness.onBlocked = { [weak self] in
+            guard let self else { return }
+            self.boundModelSetup = nil
+            self.semanticAnalysisTask?.cancel()
+            self.semanticAnalysisTask = nil
+            Task { await self.transcription.setModelsReady(false) }
+        }
+        readinessObservation = modelReadiness.objectWillChange.receive(on: RunLoop.main).sink { [weak self] in
+            self?.objectWillChange.send()
+        }
+    }
+
+    func loadInitialLibrary() async {
+        guard !hasLoadedInitialLibrary else { return }
+        if let initialLibraryTask {
+            await initialLibraryTask.value
+            return
+        }
+        isLoadingLibrary = true
+        libraryLoadError = nil
+        let loader = libraryLoader
+        let task = Task { [weak self] in
+            do {
+                let snapshot = try await loader.loadInitialLibrary()
+                guard let self, !Task.isCancelled else { return }
+                recordings = snapshot.recordings
+                knowledgeItems = snapshot.knowledgeItems
+                tasks = snapshot.tasks
+                entities = snapshot.entities
+                semanticReviews = snapshot.reviews
+                threads = snapshot.threads
+                initialAssetIdentities = snapshot.assetIdentities
+                selectedRecordingID = recordings.first?.id
+                selectedTaskID = tasks.first?.id
+                selectedEntityID = entities.first?.id
+                selectedThreadID = threads.first?.id
+                selectedTimelineItemID = timelineItems.first?.id
+                restoreAutomaticProcessingQueues()
+                hasLoadedInitialLibrary = true
+                isLoadingLibrary = false
+            } catch {
+                guard let self, !Task.isCancelled else { return }
+                libraryLoadError = "Couldn’t load your library: \(error.localizedDescription)"
+                isLoadingLibrary = false
+            }
+        }
+        initialLibraryTask = task
+        await task.value
+        initialLibraryTask = nil
+        if servicesRequested { activateReadyServices() }
     }
 
     var timelineItems: [TimelineItem] {
@@ -473,7 +577,8 @@ final class AppModel: ObservableObject {
     }
 
     var isAITransitioning: Bool {
-        switch aiStatus {
+        guard modelReadiness.isReady else { return false }
+        return switch aiStatus {
         case .downloading where aiDownloadIsStalled:
             false
         case .downloading, .loading:
@@ -490,45 +595,84 @@ final class AppModel: ObservableObject {
     }
 
     func startServices() {
-        let model = self
-        Task { [transcription, root, model] in
-            await transcription.configureSpeechSettings(model.qvacSpeechSettings)
-            await transcription.configureBackend(model.aiBackend)
-            await transcription.setStatusHandler { status in
-                Task { @MainActor in model.apply(status) }
+        guard !servicesRequested else { return }
+        servicesRequested = true
+        prepareSelectedModels()
+        startupServicesTask = Task { [weak self] in
+            guard let self else { return }
+            await transcription.setStatusHandler { [weak self] status in
+                Task { @MainActor in self?.apply(status) }
             }
-            await transcription.setWillBeginWorkHandler {
-                await model.prepareForTranscription()
+            await transcription.setWillBeginWorkHandler { [weak self] in await self?.prepareForTranscription() }
+            await llm.setStateHandler { [weak self] update in
+                Task { @MainActor in self?.applyAIState(update) }
             }
-            await model.llm.setStateHandler { update in
-                Task { @MainActor in model.applyAIState(update) }
-            }
-            let resumedTranscription = await transcription.resumePending(
-                root: root
-            )
-            let selectedModel = model.selectedModelPlan.model
-            let selectedModelIsCached = BuiltInLLMEngine.hasCachedModel(
-                selectedModel,
-                in: Config.modelCacheRoot
-            )
-            let pendingModelID = UserDefaults.standard.string(
-                forKey: Self.pendingModelDownloadKey
-            )
-            let shouldPrepareLanguageModel = ModelDownloadResumePolicy.shouldPrepare(
-                backend: model.aiBackend,
-                resumedTranscription: resumedTranscription,
-                isCached: selectedModelIsCached,
-                pendingModelID: pendingModelID,
-                selectedModelID: selectedModel.id,
-                isPaused: model.aiDownloadIsPaused
-            )
-            if shouldPrepareLanguageModel {
-                await model.prepareBuiltInAI()
-            }
-            if model.shouldOfferModelRecommendation {
-                model.showingModelRecommendation = true
-            }
+            await loadInitialLibrary()
+            startupServicesTask = nil
+            guard hasLoadedInitialLibrary, !Task.isCancelled else { return }
+            activateReadyServices()
         }
+    }
+
+    func retryModelSetup() {
+        clearPausedModelDownload()
+        prepareSelectedModels()
+    }
+
+    private func prepareSelectedModels() {
+        guard !setupIsShuttingDown else { return }
+        boundModelSetup = nil
+        if preferences === UserDefaults.standard, aiBackend == .native && (Config.transcriptionEngine() != "parakeet"
+            || (speakerDetectionEnabled && Config.diarizationEngine() != "offline-vbx")) {
+            modelReadiness.invalidate("The configured native speech/speaker engine is unsupported. Select supported engines explicitly in the configuration, or choose QVAC in Settings. No alternative was downloaded.")
+            return
+        }
+        guard AIModelCatalog.models.contains(where: { $0.id == selectedModelID }) else {
+            modelReadiness.invalidate("The selected model is no longer available: \(selectedModelID). Choose a supported model in Settings.")
+            return
+        }
+        semanticAnalysisTask?.cancel()
+        semanticAnalysisTask = nil
+        readyActivationTask?.cancel()
+        readyActivationTask = nil
+        modelSetupTask?.cancel()
+        let selection = selectedModelSetup
+        modelReadiness.select(selection, start: false)
+        modelSetupTask = Task { [weak self] in
+            guard let self else { return }
+            await transcription.setModelsReady(false)
+            await llm.unloadForSetup()
+            guard !Task.isCancelled, !setupIsShuttingDown, selectedModelSetup == selection else { return }
+            if ModelDownloadResumePolicy.shouldPrepare(backend: selection.backend, resumedTranscription: false,
+                isCached: false, pendingModelID: nil, selectedModelID: selection.language.model.id, isPaused: aiDownloadIsPaused) {
+                modelReadiness.resume()
+            } else { modelReadiness.pause() }
+        }
+    }
+
+    private func activateReadyServices() {
+        guard servicesRequested, hasLoadedInitialLibrary, modelReadiness.isReady,
+              modelReadiness.selection == selectedModelSetup, !setupIsShuttingDown, readyActivationTask == nil else { return }
+        let selection = selectedModelSetup
+        readyActivationTask = Task { [weak self] in
+            guard let self else { return }
+            await llm.setBackend(selection.backend)
+            await llm.configure(selection.language)
+            await transcription.configureBackend(selection.backend)
+            await transcription.configureSpeechSettings(selection.speech)
+            await transcription.configureSpeakerDetection(selection.diarization)
+            guard !Task.isCancelled, modelReadiness.isReady, selectedModelSetup == selection else { return }
+            boundModelSetup = selection
+            if !servicesStarted { servicesStarted = true; startLoadedServices() }
+            await transcription.setModelsReady(true)
+            await transcription.resumePending(root: root)
+            aiStatus = .downloaded
+            scanForSemanticCandidates()
+            readyActivationTask = nil
+        }
+    }
+
+    private func startLoadedServices() {
         if meetingDetectionEnabled {
             Task { [meetingDetector] in
                 await meetingDetector.start(
@@ -561,12 +705,21 @@ final class AppModel: ObservableObject {
                 }
             }
             libraryChangeMonitor = monitor
-            monitor.start()
+            monitor.start(initialAssetIdentities: initialAssetIdentities)
+            initialAssetIdentities.removeAll()
         }
+        // Cover changes arriving between the initial read and watcher setup.
+        // This is a single background refresh, not an idle polling timer.
+        refreshLibrary()
         scanForSemanticCandidates()
     }
 
     func shutdown() {
+        setupIsShuttingDown = true
+        modelReadiness.shutdown()
+        modelSetupTask?.cancel()
+        readyActivationTask?.cancel()
+        globalShortcuts.stop()
         if isRecording {
             stopRecording()
         }
@@ -574,6 +727,10 @@ final class AppModel: ObservableObject {
         Task { [meetingDetector] in await meetingDetector.stop() }
         libraryChangeMonitor?.stop()
         libraryChangeMonitor = nil
+        startupServicesTask?.cancel()
+        startupServicesTask = nil
+        initialLibraryTask?.cancel()
+        initialLibraryTask = nil
         libraryLoadTask?.cancel()
         libraryLoadTask = nil
         libraryRefreshQueued = false
@@ -590,7 +747,20 @@ final class AppModel: ObservableObject {
     }
 
     func finishShutdown() async {
+        await dictation.finishShutdown()
         await QVACRuntime.shared.shutdown()
+    }
+
+    func transcribeDictation(_ directory: URL) async throws -> String {
+        guard canUseWorkspace else { throw ModelReadinessError.requiredModelsUnavailable }
+        if directory.deletingLastPathComponent().standardizedFileURL.path != root.standardizedFileURL.path {
+            outboxDictationSessionIDs.insert(directory.lastPathComponent)
+        } else {
+            reloadRecordings() // Refresh content without changing the current app/selection.
+        }
+        let document = try await transcription.transcribeDictation(directory)
+        return document.segments.map { $0.text.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }.joined(separator: " ")
     }
 
     private func prepareForTranscription() async {
@@ -603,6 +773,7 @@ final class AppModel: ObservableObject {
     }
 
     func startRecording() {
+        guard requireWorkspaceReady() else { return }
         guard !isRecording, !isPreparingRecording else { return }
         resetAudioLevels()
         do {
@@ -613,6 +784,7 @@ final class AppModel: ObservableObject {
     }
 
     func resumeRecording(_ recording: RecordingItem) {
+        guard requireWorkspaceReady() else { return }
         guard !isRecording, !isPreparingRecording else { return }
         isPreparingRecording = true
         do {
@@ -627,8 +799,15 @@ final class AppModel: ObservableObject {
         guard let session else { return }
         flushLiveRecordingTitle(to: session.dir)
         flushLiveNotes(to: session.dir)
-        session.stop()
+        let manifest = session.stop()
         let directory = session.dir
+        let stoppedRecording = RecordingItem.stoppedCapture(
+            in: directory,
+            manifest: manifest,
+            title: liveRecordingTitle,
+            notes: liveNotes,
+            previous: recordings.first { $0.id == directory.lastPathComponent }
+        )
         self.session = nil
         liveRecordingTitle = ""
         liveNotes = ""
@@ -641,8 +820,40 @@ final class AppModel: ObservableObject {
         recordingElapsed = "0:00"
         resetAudioLevels()
         onRecordingStateChange?(false, nil)
-        reloadRecordings(selecting: directory.lastPathComponent)
+        showStoppedRecording(stoppedRecording)
+        reloadRecordings()
         Task { [transcription] in await transcription.enqueue(directory) }
+    }
+
+    /// This is only the in-app meeting flow. Global dictation refreshes content
+    /// without changing selection or activating a window in the external app.
+    func showStoppedRecording(_ recording: RecordingItem) {
+        stoppedRecordingsAwaitingRefresh[recording.id] = recording
+        recordings.removeAll { $0.id == recording.id }
+        recordings.append(recording)
+        recordings.sort { ($0.startedAt ?? .distantPast) > ($1.startedAt ?? .distantPast) }
+        selectedRecordingID = recording.id
+        selectedTimelineItemID = "recording:\(recording.id)"
+        timelineSearch = ""
+        timelineFilters.insert(.recording)
+        section = .timeline
+    }
+
+    /// A refresh started before Stop must not remove the newly saved row or
+    /// briefly restore a resumed recording's old duration.
+    func recordingSnapshotAfterRefresh(_ refreshed: [RecordingItem]) -> [RecordingItem] {
+        var merged = refreshed
+        for (id, stopped) in stoppedRecordingsAwaitingRefresh {
+            if let loaded = refreshed.first(where: { $0.id == id }),
+               loaded.durationSeconds >= stopped.durationSeconds,
+               (loaded.endedAt ?? .distantPast) >= (stopped.endedAt ?? .distantPast) {
+                stoppedRecordingsAwaitingRefresh.removeValue(forKey: id)
+            } else {
+                merged.removeAll { $0.id == id }
+                merged.append(stopped)
+            }
+        }
+        return merged.sorted { ($0.startedAt ?? .distantPast) > ($1.startedAt ?? .distantPast) }
     }
 
     private func beginRecording(resuming recording: RecordingItem? = nil) throws {
@@ -710,6 +921,7 @@ final class AppModel: ObservableObject {
     }
 
     private func requestLibraryRefresh(refreshGeneratedTitles: Bool) {
+        guard hasLoadedInitialLibrary else { return }
         guard libraryLoadTask == nil else {
             libraryRefreshQueued = true
             queuedRefreshGeneratesTitles = queuedRefreshGeneratesTitles
@@ -741,7 +953,7 @@ final class AppModel: ObservableObject {
         // Publishing half a snapshot used to make SwiftUI reconcile selection
         // against an intermediate timeline and write the previous row back.
         let selectionBeforeRefresh = selectedTimelineItemID
-        recordings = snapshot.recordings
+        recordings = recordingSnapshotAfterRefresh(snapshot.recordings)
         knowledgeItems = snapshot.knowledgeItems
         enqueueNewSourceProcessing()
         refreshSemantics()
@@ -838,6 +1050,7 @@ final class AppModel: ObservableObject {
     }
 
     func createNote() {
+        guard requireWorkspaceReady() else { return }
         do {
             let item = try KnowledgeLibrary.createNote(in: knowledgeRoot)
             reloadKnowledge(selecting: item.id)
@@ -848,8 +1061,9 @@ final class AppModel: ObservableObject {
     }
 
     func chooseDocuments() {
+        guard requireWorkspaceReady() else { return }
         presentOpenPanel(
-            title: "Add documents to DropSift",
+            title: "Add documents to QVAC Radiant",
             types: documentTypes
         ) { [weak self] urls in
             self?.importKnowledgeFiles(urls, requestedKind: .document)
@@ -857,8 +1071,9 @@ final class AppModel: ObservableObject {
     }
 
     func chooseImages() {
+        guard requireWorkspaceReady() else { return }
         presentOpenPanel(
-            title: "Add images to DropSift",
+            title: "Add images to QVAC Radiant",
             types: [.image]
         ) { [weak self] urls in
             self?.importKnowledgeFiles(urls, requestedKind: .image)
@@ -866,8 +1081,9 @@ final class AppModel: ObservableObject {
     }
 
     func chooseAudioRecordings() {
+        guard requireWorkspaceReady() else { return }
         presentOpenPanel(
-            title: "Add audio recordings to DropSift",
+            title: "Add audio recordings to QVAC Radiant",
             types: [.audio]
         ) { [weak self] urls in
             self?.importAudioFiles(urls)
@@ -875,11 +1091,13 @@ final class AppModel: ObservableObject {
     }
 
     func ingestDroppedFiles(_ urls: [URL]) {
+        guard requireWorkspaceReady() else { return }
         guard !urls.isEmpty else { return }
-        Task { [weak self, transcription] in
+        Task { [weak self] in
             guard let self else { return }
             var lastSelection: String?
             for (index, url) in urls.enumerated() {
+                guard canUseWorkspace else { break }
                 ingestionState = IngestionState(
                     completed: index,
                     total: urls.count,
@@ -888,13 +1106,8 @@ final class AppModel: ObservableObject {
                 do {
                     let type = contentType(for: url)
                     if type?.conforms(to: .audio) == true {
-                        let directory = try await RecordingLibrary.importAudio(
-                            from: url,
-                            to: root
-                        )
-                        lastSelection = "recording:\(directory.lastPathComponent)"
-                        reloadRecordings(selecting: directory.lastPathComponent)
-                        await transcription.enqueue(directory)
+                        let item = try await importAudioFile(url)
+                        lastSelection = "recording:\(item.id)"
                     } else {
                         let kind: KnowledgeItemKind =
                             type?.conforms(to: .image) == true ? .image : .document
@@ -1055,6 +1268,7 @@ final class AppModel: ObservableObject {
     }
 
     func createTask() {
+        guard requireWorkspaceReady() else { return }
         do {
             let task = try semanticStore.createTask()
             refreshSemantics()
@@ -1117,6 +1331,7 @@ final class AppModel: ObservableObject {
     }
 
     func createEntity(kind: SharedSemanticEntityKind) {
+        guard requireWorkspaceReady() else { return }
         let entity = SharedSemanticEntity(
             kind: kind,
             name: "New \(kind.singularName.lowercased())"
@@ -1176,6 +1391,7 @@ final class AppModel: ObservableObject {
     }
 
     func requestSemanticExtraction(for sourceID: String) {
+        guard requireWorkspaceReady() else { return }
         guard semanticSources().contains(where: { $0.sourceID == sourceID })
         else {
             appError = "There isn’t enough text in this item to extract tasks or details yet."
@@ -1248,7 +1464,7 @@ final class AppModel: ObservableObject {
 
     func setMeetingDetectionEnabled(_ enabled: Bool) {
         meetingDetectionEnabled = enabled
-        UserDefaults.standard.set(enabled, forKey: Self.meetingDetectionKey)
+        preferences.set(enabled, forKey: Self.meetingDetectionKey)
         Task { [meetingDetector] in
             if enabled {
                 await meetingDetector.start(
@@ -1270,6 +1486,8 @@ final class AppModel: ObservableObject {
     }
 
     func createThread(scope: ChatScope = .all) {
+        // Never save an empty temporary thread list over an unhydrated library.
+        guard requireWorkspaceReady() else { return }
         let thread = ChatThread(scope: scope)
         threads.insert(thread, at: 0)
         selectedThreadID = thread.id
@@ -1296,6 +1514,7 @@ final class AppModel: ObservableObject {
     }
 
     func regenerateThreadTitle(_ threadID: UUID) {
+        guard requireWorkspaceReady() else { return }
         guard let thread = threads.first(where: { $0.id == threadID }) else { return }
         requestedThreadTitles.removeAll { $0.threadID == threadID }
         requestedThreadTitles.insert(
@@ -1310,6 +1529,7 @@ final class AppModel: ObservableObject {
     }
 
     func regeneratePresentation(for item: TimelineItem) {
+        guard requireWorkspaceReady() else { return }
         failedPresentationKeys = failedPresentationKeys.filter {
             !$0.hasPrefix(item.id + "|")
         }
@@ -1325,6 +1545,7 @@ final class AppModel: ObservableObject {
     }
 
     func regenerateSummary(for item: TimelineItem) {
+        guard requireWorkspaceReady() else { return }
         let sourceID = item.id
         automaticSummarySourceIDs.removeAll { $0 == sourceID }
         persistAutomaticProcessingQueues()
@@ -1334,6 +1555,7 @@ final class AppModel: ObservableObject {
     }
 
     func regenerateTranscript(for recording: RecordingItem) {
+        guard requireWorkspaceReady() else { return }
         Task { [weak self, transcription] in
             do {
                 try await transcription.regenerate(recording.directory)
@@ -1410,6 +1632,7 @@ final class AppModel: ObservableObject {
     }
 
     func openSource(_ source: ChatSource) {
+        guard requireWorkspaceReady() else { return }
         if let itemID = source.knowledgeItemID {
             selectedTimelineItemID = "knowledge:\(itemID.uuidString)"
             knowledgeJump = KnowledgeJump(itemID: itemID, page: source.page)
@@ -1426,6 +1649,7 @@ final class AppModel: ObservableObject {
     }
 
     func sendChatMessage() {
+        guard requireWorkspaceReady() else { return }
         let question = chatDraft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !question.isEmpty, !isAnswering else { return }
         if selectedThreadID == nil {
@@ -1634,6 +1858,7 @@ final class AppModel: ObservableObject {
         expectedModelID: String? = nil,
         expectedBackend: AIBackend? = nil
     ) async {
+        guard canUseWorkspace else { return }
         let requestedModelID = expectedModelID ?? selectedModelID
         let requestedBackend = expectedBackend ?? aiBackend
         do {
@@ -1648,18 +1873,21 @@ final class AppModel: ObservableObject {
                   requestedBackend == aiBackend
             else { return }
             aiStatus = .failed(localAIErrorDescription(error))
+            if ModelReadinessError.requiresSetup(error) { modelReadiness.invalidate(ModelReadinessError.display(error)) }
         }
     }
 
     func downloadBuiltInAI() {
-        beginBuiltInAIPreparation(restarting: false)
+        retryModelSetup()
     }
 
     func restartBuiltInAIDownload() {
-        beginBuiltInAIPreparation(restarting: true)
+        retryModelSetup()
     }
 
     func pauseBuiltInAIDownload() {
+        modelReadiness.pause()
+        Task { await transcription.setModelsReady(false) }
         aiPreparationTask?.cancel()
         aiPreparationTask = nil
         aiPreparationID = nil
@@ -1669,24 +1897,24 @@ final class AppModel: ObservableObject {
         aiDownloadBytesPerSecond = 0
         aiDownloadSpeedSample = nil
         aiDownloadSmoothedSpeed = 0
-        UserDefaults.standard.removeObject(forKey: Self.pendingModelDownloadKey)
+        preferences.removeObject(forKey: Self.pendingModelDownloadKey)
         aiDownloadIsPaused = true
-        UserDefaults.standard.set(
+        preferences.set(
             Self.modelDownloadSignature(
                 modelID: selectedModelID,
                 backend: aiBackend
             ),
             forKey: Self.pausedModelDownloadKey
         )
-        UserDefaults.standard.set(
+        preferences.set(
             aiDownloadProgress,
             forKey: Self.pausedModelDownloadProgressKey
         )
-        UserDefaults.standard.set(
+        preferences.set(
             Double(aiDownloadCompletedBytes),
             forKey: Self.pausedModelDownloadCompletedBytesKey
         )
-        UserDefaults.standard.set(
+        preferences.set(
             Double(aiDownloadTotalBytes),
             forKey: Self.pausedModelDownloadTotalBytesKey
         )
@@ -1696,13 +1924,16 @@ final class AppModel: ObservableObject {
     }
 
     func selectModel(_ modelID: String, downloadAndUse: Bool = true) {
-        guard !isAnswering, !isAITransitioning else { return }
-        let model = AIModelCatalog.model(id: modelID)
+        guard canChangeModelSelection else { return }
+        guard let model = AIModelCatalog.models.first(where: { $0.id == modelID }) else {
+            modelReadiness.invalidate("The selected language model is unavailable: \(modelID). Choose another model explicitly.")
+            return
+        }
         let newPlan = AIModelCatalog.plan(for: model, device: deviceProfile)
         guard newPlan.fitsMemoryBudget,
               deviceProfile.totalMemoryBytes >= model.minimumDeviceMemoryBytes
         else {
-            appError = "\(model.name) does not fit DropSift’s 50% memory safety limit on this Mac."
+            appError = "\(model.name) does not fit QVAC Radiant’s 50% memory safety limit on this Mac."
             return
         }
 
@@ -1718,9 +1949,9 @@ final class AppModel: ObservableObject {
 
         selectedModelID = model.id
         selectedModelPlan = newPlan
-        UserDefaults.standard.set(model.id, forKey: Self.selectedModelKey)
+        preferences.set(model.id, forKey: Self.selectedModelKey)
         if downloadAndUse {
-            UserDefaults.standard.set(
+            preferences.set(
                 model.id,
                 forKey: Self.pendingModelDownloadKey
             )
@@ -1732,44 +1963,23 @@ final class AppModel: ObservableObject {
             in: Config.modelCacheRoot
         )
         aiStatus = aiBackend == .native && cached ? .downloaded : .notDownloaded
-        let requestedBackend = aiBackend
-        let preparationID = UUID()
-        aiPreparationID = preparationID
-        aiPreparationTask = Task { [weak self, llm] in
-            await llm.cancelPreparation()
-            guard !Task.isCancelled else { return }
-            await llm.configure(newPlan)
-            guard let self,
-                  !Task.isCancelled,
-                  self.selectedModelID == model.id,
-                  self.aiBackend == requestedBackend,
-                  self.aiPreparationID == preparationID
-            else { return }
-            if downloadAndUse || cached {
-                await self.prepareBuiltInAI(
-                    expectedModelID: model.id,
-                    expectedBackend: requestedBackend
-                )
-            }
-            if self.aiPreparationID == preparationID {
-                self.aiPreparationTask = nil
-                self.aiPreparationID = nil
-            }
-        }
+        prepareSelectedModels()
     }
 
     func selectQVACSpeechSettings(_ value: QVACSpeechSettings) {
+        guard canChangeModelSelection else { return }
         let settings = value.validated
         guard settings != qvacSpeechSettings else { return }
         qvacSpeechSettings = settings
         if let data = try? JSONEncoder().encode(settings) {
-            UserDefaults.standard.set(data, forKey: QVACSpeechSettings.defaultsKey)
+            preferences.set(data, forKey: QVACSpeechSettings.defaultsKey)
         }
-        Task { [transcription] in await transcription.configureSpeechSettings(settings) }
+        clearPausedModelDownload()
+        prepareSelectedModels()
     }
 
     func selectAIBackend(_ backend: AIBackend) {
-        guard backend != aiBackend, !isAnswering, !isAITransitioning else { return }
+        guard backend != aiBackend, canChangeModelSelection else { return }
         aiPreparationTask?.cancel()
         aiPreparationTask = nil
         aiPreparationID = nil
@@ -1780,7 +1990,7 @@ final class AppModel: ObservableObject {
         aiDownloadProgress = 0
         resetDownloadTelemetry()
         aiBackend = backend
-        UserDefaults.standard.set(backend.rawValue, forKey: Self.selectedBackendKey)
+        preferences.set(backend.rawValue, forKey: Self.selectedBackendKey)
         aiStatus = backend == .native
             && BuiltInLLMEngine.hasCachedModel(
                 selectedModelPlan.model,
@@ -1789,30 +1999,15 @@ final class AppModel: ObservableObject {
                 ? .downloaded
                 : .notDownloaded
 
-        let requestedModelID = selectedModelID
-        let preparationID = UUID()
-        aiPreparationID = preparationID
-        aiPreparationTask = Task { [weak self, llm, transcription] in
-            await llm.setBackend(backend)
-            await transcription.configureBackend(backend)
-            if backend == .native {
-                await QVACImageExtractor.shared.unload()
-            }
-            guard let self,
-                  !Task.isCancelled,
-                  self.aiBackend == backend,
-                  self.selectedModelID == requestedModelID,
-                  self.aiPreparationID == preparationID
-            else { return }
-            await self.prepareBuiltInAI(
-                expectedModelID: requestedModelID,
-                expectedBackend: backend
-            )
-            if self.aiPreparationID == preparationID {
-                self.aiPreparationTask = nil
-                self.aiPreparationID = nil
-            }
-        }
+        prepareSelectedModels()
+    }
+
+    func selectSpeakerDetection(_ enabled: Bool) {
+        guard canChangeModelSelection else { return }
+        speakerDetectionEnabled = enabled
+        preferences.set(enabled, forKey: "dropsift.speakers.enabled")
+        clearPausedModelDownload()
+        prepareSelectedModels()
     }
 
     private func beginBuiltInAIPreparation(restarting: Bool) {
@@ -1820,7 +2015,7 @@ final class AppModel: ObservableObject {
         aiDownloadBytesPerSecond = 0
         aiDownloadSpeedSample = nil
         aiDownloadSmoothedSpeed = 0
-        UserDefaults.standard.set(
+        preferences.set(
             selectedModelPlan.model.id,
             forKey: Self.pendingModelDownloadKey
         )
@@ -1862,6 +2057,10 @@ final class AppModel: ObservableObject {
         let state = update.state
         let priorProgress = aiDownloadProgress
         aiStatus = state
+        if case .failed(let detail) = state, detail.contains("[MODEL_SETUP_REQUIRED]") {
+            modelReadiness.invalidate(detail.replacingOccurrences(of: "[MODEL_SETUP_REQUIRED] ", with: ""))
+            Task { await transcription.setModelsReady(false) }
+        }
 
         switch state {
         case .downloading(let progress):
@@ -1879,7 +2078,7 @@ final class AppModel: ObservableObject {
             aiDownloadProgress = 1
             aiDownloadBytesPerSecond = 0
             aiDownloadSpeedSample = nil
-            UserDefaults.standard.removeObject(
+            preferences.removeObject(
                 forKey: Self.pendingModelDownloadKey
             )
             clearPausedModelDownload()
@@ -1954,14 +2153,14 @@ final class AppModel: ObservableObject {
 
     private func clearPausedModelDownload() {
         aiDownloadIsPaused = false
-        UserDefaults.standard.removeObject(forKey: Self.pausedModelDownloadKey)
-        UserDefaults.standard.removeObject(
+        preferences.removeObject(forKey: Self.pausedModelDownloadKey)
+        preferences.removeObject(
             forKey: Self.pausedModelDownloadProgressKey
         )
-        UserDefaults.standard.removeObject(
+        preferences.removeObject(
             forKey: Self.pausedModelDownloadCompletedBytesKey
         )
-        UserDefaults.standard.removeObject(
+        preferences.removeObject(
             forKey: Self.pausedModelDownloadTotalBytesKey
         )
     }
@@ -1989,7 +2188,12 @@ final class AppModel: ObservableObject {
     }
 
     func isModelCached(_ model: BuiltInModel) -> Bool {
-        BuiltInLLMEngine.hasCachedModel(model, in: Config.modelCacheRoot)
+        if aiBackend == .qvac {
+            return model.id == selectedModelID && modelReadiness.rows.contains {
+                $0.requirement.kind == .language && $0.verified
+            }
+        }
+        return BuiltInLLMEngine.hasCachedModel(model, in: Config.modelCacheRoot)
     }
 
     func requestDeleteModel(_ model: BuiltInModel) {
@@ -2002,6 +2206,7 @@ final class AppModel: ObservableObject {
     }
 
     func confirmModelDeletion(_ model: BuiltInModel) {
+        guard aiBackend == .native, canChangeModelSelection else { return }
         modelDeletionRequest = nil
         let directory = BuiltInLLMEngine.modelCacheDirectory(
             for: model,
@@ -2016,13 +2221,14 @@ final class AppModel: ObservableObject {
 
         let deletingSelectedModel = model.id == selectedModelID
         if deletingSelectedModel {
+            modelReadiness.invalidate("The selected language model is being removed. Retry selected-model setup or explicitly choose another model.")
             aiPreparationTask?.cancel()
             aiPreparationTask = nil
             aiPreparationID = nil
             aiDownloadStallTask?.cancel()
             aiDownloadStallTask = nil
             aiDownloadIsStalled = false
-            UserDefaults.standard.removeObject(
+            preferences.removeObject(
                 forKey: Self.pendingModelDownloadKey
             )
         }
@@ -2065,9 +2271,9 @@ final class AppModel: ObservableObject {
         let recommendation = recommendedModelPlan
         guard recommendation.model.id != selectedModelID else { return false }
         return (
-            UserDefaults.standard.string(forKey: Self.recommendationKey)
-                ?? UserDefaults.standard.string(forKey: Self.legacyRecommendationKey)
-                ?? Self.legacyDefaults?.string(forKey: Self.legacyRecommendationKey)
+            preferences.string(forKey: Self.recommendationKey)
+                ?? preferences.string(forKey: Self.legacyRecommendationKey)
+                ?? legacyPreferences?.string(forKey: Self.legacyRecommendationKey)
         )
             != recommendationSignature
     }
@@ -2077,7 +2283,7 @@ final class AppModel: ObservableObject {
     }
 
     private func markRecommendationHandled() {
-        UserDefaults.standard.set(
+        preferences.set(
             recommendationSignature,
             forKey: Self.recommendationKey
         )
@@ -2112,11 +2318,13 @@ final class AppModel: ObservableObject {
         _ urls: [URL],
         requestedKind: KnowledgeItemKind
     ) {
+        guard requireWorkspaceReady() else { return }
         guard !urls.isEmpty else { return }
         Task { [weak self] in
             guard let self else { return }
             var lastID: UUID?
             for (index, url) in urls.enumerated() {
+                guard canUseWorkspace else { break }
                 ingestionState = IngestionState(
                     completed: index,
                     total: urls.count,
@@ -2145,13 +2353,17 @@ final class AppModel: ObservableObject {
         _ url: URL,
         requestedKind: KnowledgeItemKind
     ) async throws -> KnowledgeItem {
+        guard canUseWorkspace else { throw ModelReadinessError.requiredModelsUnavailable }
         let resolvedKind: KnowledgeItemKind = contentType(for: url)?
             .conforms(to: .image) == true ? .image : requestedKind
         let extractedBlocks: [KnowledgeBlock]?
         if aiBackend == .qvac, resolvedKind == .image {
-            extractedBlocks = try await QVACImageExtractor.shared.extract(
-                from: url
-            )
+            do {
+                extractedBlocks = try await QVACImageExtractor.shared.extract(from: url)
+            } catch {
+                if ModelReadinessError.requiresSetup(error) { modelReadiness.invalidate(ModelReadinessError.display(error)) }
+                throw error
+            }
         } else {
             extractedBlocks = nil
         }
@@ -2167,24 +2379,21 @@ final class AppModel: ObservableObject {
     }
 
     private func importAudioFiles(_ urls: [URL]) {
+        guard requireWorkspaceReady() else { return }
         guard !urls.isEmpty else { return }
-        Task { [weak self, transcription] in
+        Task { [weak self] in
             guard let self else { return }
             var lastRecordingID: String?
             for (index, url) in urls.enumerated() {
+                guard canUseWorkspace else { break }
                 ingestionState = IngestionState(
                     completed: index,
                     total: urls.count,
                     currentName: url.lastPathComponent
                 )
                 do {
-                    let directory = try await RecordingLibrary.importAudio(
-                        from: url,
-                        to: root
-                    )
-                    lastRecordingID = directory.lastPathComponent
-                    reloadRecordings(selecting: directory.lastPathComponent)
-                    await transcription.enqueue(directory)
+                    let item = try await importAudioFile(url)
+                    lastRecordingID = item.id
                 } catch {
                     appError = "Couldn’t add \(url.lastPathComponent): \(error.localizedDescription)"
                 }
@@ -2195,6 +2404,24 @@ final class AppModel: ObservableObject {
                 section = .timeline
             }
         }
+    }
+
+    /// The same import entry point backs the picker, drops, and isolated GUI QA.
+    /// It returns as soon as saved audio is visible in Timeline; ASR is queued.
+    @discardableResult
+    func importAudioFile(_ url: URL) async throws -> RecordingItem {
+        guard canUseWorkspace else { throw ModelReadinessError.requiredModelsUnavailable }
+        let directory = try await RecordingLibrary.importAudio(from: url, to: root)
+        let item = try await Task.detached(priority: .userInitiated) {
+            guard let item = RecordingItem.load(from: directory) else {
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            return item
+        }.value
+        showStoppedRecording(item)
+        reloadRecordings()
+        await transcription.enqueue(directory)
+        return item
     }
 
     private func reloadKnowledge(selecting itemID: UUID? = nil) {
@@ -2218,7 +2445,7 @@ final class AppModel: ObservableObject {
     }
 
     private func scanForSemanticCandidates() {
-        guard semanticAnalysisTask == nil, chatStage == .idle else { return }
+        guard canUseWorkspace, semanticAnalysisTask == nil, chatStage == .idle else { return }
 
         if let request = requestedThreadTitles.first {
             requestedThreadTitles.removeFirst()
@@ -2348,12 +2575,7 @@ final class AppModel: ObservableObject {
         }.first
         let semanticSource = manuallyRequestedSource
             ?? automaticSemanticSource
-        let modelIsCached = aiBackend == .qvac
-            ? aiStatus == .ready
-            : BuiltInLLMEngine.hasCachedModel(
-                selectedModelPlan.model,
-                in: Config.modelCacheRoot
-            )
+        let modelIsCached = canUseWorkspace
         removeCompletedAutomaticPresentationRequests(from: sources)
         removeCompletedAutomaticSummaryRequests(from: sources)
         let automaticPresentationSource = modelIsCached
@@ -2703,7 +2925,7 @@ final class AppModel: ObservableObject {
     }
 
     private func restoreAutomaticProcessingQueues() {
-        let defaults = UserDefaults.standard
+        let defaults = self.preferences
         let currentIDs = Set(timelineItems.map(\.id))
         let storedKnownIDs = defaults.stringArray(
             forKey: Self.knownPresentationSourceIDsKey
@@ -2823,7 +3045,7 @@ final class AppModel: ObservableObject {
     }
 
     private func persistAutomaticProcessingQueues() {
-        let defaults = UserDefaults.standard
+        let defaults = self.preferences
         defaults.set(
             knownPresentationSourceIDs.sorted(),
             forKey: Self.knownPresentationSourceIDsKey
@@ -2955,6 +3177,9 @@ final class AppModel: ObservableObject {
                     self.appError = "Couldn’t move the selected items to Trash: \(error.localizedDescription)"
                     return
                 }
+                for id in recordingIDs {
+                    self.stoppedRecordingsAwaitingRefresh.removeValue(forKey: id)
+                }
 
                 for index in self.threads.indices
                 where self.threads[index].scope.recordingID.map(
@@ -3000,6 +3225,7 @@ final class AppModel: ObservableObject {
                     self.appError = "Couldn’t move the recording to Trash: \(error.localizedDescription)"
                     return
                 }
+                self.stoppedRecordingsAwaitingRefresh.removeValue(forKey: id)
 
                 for index in self.threads.indices
                 where self.threads[index].scope.recordingID == id {
@@ -3066,11 +3292,11 @@ final class AppModel: ObservableObject {
             transcriptionStatus = nil
             transcriptionProcessingID = nil
             reloadRecordings()
-            if aiBackend == .qvac {
+            if aiBackend == .qvac && modelReadiness.isReady {
                 Task { [weak self] in
                     guard let self else { return }
                     await self.llm.resumeAfterTranscription()
-                    await self.prepareBuiltInAI()
+                    self.scanForSemanticCandidates()
                 }
             }
         case .preparingModel(let session, let detail, let progress):
@@ -3094,12 +3320,18 @@ final class AppModel: ObservableObject {
         case .completed(let session):
             transcriptionProcessingID = nil
             transcriptionStatus = "Transcript ready · \(session)"
-            reloadRecordings()
-            scheduleProcessingAfterTranscription(recordingID: session)
+            if !outboxDictationSessionIDs.contains(session) {
+                reloadRecordings()
+                scheduleProcessingAfterTranscription(recordingID: session)
+            }
         case .failed(let session):
             transcriptionProcessingID = nil
             transcriptionStatus = "Transcription failed · \(session)"
-            reloadRecordings()
+            if !outboxDictationSessionIDs.contains(session) { reloadRecordings() }
+        case .modelSetupRequired(_, let detail):
+            modelReadiness.invalidate(detail)
+            transcriptionStatus = "Selected-model setup required · \(detail)"
+            transcriptionProcessingID = nil
         }
         onTranscriptionStateChange?(transcriptionStatus)
     }
@@ -3215,11 +3447,11 @@ final class AppModel: ObservableObject {
             """
         }.joined(separator: "\n\n---\n\n")
         let scopeDescription = scope.kind == .allRecordings
-            ? "the user’s complete DropSift knowledge library"
-            : "the selected DropSift recording"
+            ? "the user’s complete QVAC Radiant knowledge library"
+            : "the selected QVAC Radiant recording"
 
         return """
-        You are DropSift, a private local knowledge assistant. Answer questions about \(scopeDescription).
+        You are QVAC Radiant, a private local knowledge assistant. Answer questions about \(scopeDescription).
         Use only the source excerpts below for claims about the user's knowledge. If the excerpts
         do not contain the answer, say that clearly. Cite grounded claims inline as [1], [2], and
         so on, matching the numbered excerpts. Be concise, synthesize across source types when

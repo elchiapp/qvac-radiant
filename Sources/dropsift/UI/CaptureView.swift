@@ -1,3 +1,4 @@
+import DropsiftShared
 import SwiftUI
 
 struct CaptureView: View {
@@ -10,14 +11,14 @@ struct CaptureView: View {
 
     var body: some View {
         ZStack {
-            Color(nsColor: .textBackgroundColor)
+            AppPalette.canvas
                 .ignoresSafeArea()
 
             VStack(spacing: 28) {
                 Spacer(minLength: 28)
 
                 VStack(spacing: 8) {
-                    Text("Add something to DropSift")
+                    Text("Add something to QVAC Radiant")
                         .font(.largeTitle.weight(.semibold))
                     Text("Capture it now or bring in something you already have.")
                         .font(.title3)
@@ -29,7 +30,7 @@ struct CaptureView: View {
                         title: "Add note",
                         subtitle: "Write in Markdown",
                         systemImage: "note.text.badge.plus",
-                        tint: .yellow
+                        tint: AppPalette.secondaryAccent
                     ) {
                         model.createNote()
                     }
@@ -37,7 +38,7 @@ struct CaptureView: View {
                         title: "Add doc",
                         subtitle: "PDF, Word, text, Markdown",
                         systemImage: "doc.badge.plus",
-                        tint: .blue
+                        tint: AppPalette.accent
                     ) {
                         model.chooseDocuments()
                     }
@@ -45,7 +46,7 @@ struct CaptureView: View {
                         title: "Add image",
                         subtitle: "OCR runs locally",
                         systemImage: "photo.badge.plus",
-                        tint: .purple
+                        tint: AppPalette.accent
                     ) {
                         model.chooseImages()
                     }
@@ -53,7 +54,7 @@ struct CaptureView: View {
                         title: "Add recording",
                         subtitle: "Import and transcribe audio",
                         systemImage: "waveform.badge.plus",
-                        tint: .orange
+                        tint: AppPalette.secondaryAccent
                     ) {
                         model.chooseAudioRecordings()
                     }
@@ -63,7 +64,7 @@ struct CaptureView: View {
                             ? model.recordingElapsed
                             : "Microphone + system audio",
                         systemImage: model.isRecording ? "stop.fill" : "record.circle",
-                        tint: .red
+                        tint: model.isRecording ? .red : AppPalette.accent
                     ) {
                         model.toggleRecording()
                     }
@@ -136,7 +137,7 @@ struct CaptureView: View {
             .frame(maxWidth: .infinity, minHeight: 128, alignment: .leading)
             .padding(20)
             .background(
-                Color(nsColor: .controlBackgroundColor),
+                AppPalette.surface,
                 in: RoundedRectangle(cornerRadius: 18)
             )
             .overlay(

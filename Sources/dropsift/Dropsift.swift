@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import ArgumentParser
 import DropsiftShared
 import Foundation
@@ -14,7 +15,7 @@ struct Dropsift: ParsableCommand {
             let build = info["CFBundleVersion"] as? String ?? "local"
             return "\(version) (\(build))"
         }(),
-        subcommands: [Run.self, Doctor.self, Install.self],
+        subcommands: [Run.self, Doctor.self, Install.self, ModelSetupCheck.self, SpeechBenchmark.self, DictationQACheck.self, AppWorkspaceQACheck.self],
         defaultSubcommand: Run.self
     )
 }
@@ -22,7 +23,7 @@ struct Dropsift: ParsableCommand {
 struct Run: ParsableCommand {
     static let configuration = CommandConfiguration(
         commandName: "run",
-        abstract: "Open the DropSift desktop app (default)."
+        abstract: "Open the QVAC Radiant desktop app (default)."
     )
 
     @Option(name: .long, help: "Recordings root directory (overrides the config file).")
@@ -40,11 +41,16 @@ struct Run: ParsableCommand {
 
         // Non-blocking: permissions prompt on first recording, so warnings at
         // startup are informational, not fatal.
-        let checks = DoctorReport.run(recordingsRoot: root)
+        // Folder validation belongs to the asynchronous initial library load.
+        // Creating or inspecting a File Provider directory here can block the
+        // main thread before the application has an event loop or window.
+        let checks = [
+            DoctorReport.checkMicrophone(), DoctorReport.checkSystemAudio(),
+            DoctorReport.checkTranscription(),
+        ]
         if !DoctorReport.allOK(checks) {
             FileHandle.standardError.write(Data("startup checks failed:\n".utf8))
             DoctorReport.print(checks)
-            if !DoctorReport.canLaunchInterface(checks) { throw ExitCode(1) }
         }
 
         let app = NSApplication.shared
@@ -99,6 +105,11 @@ final class AppController: NSObject, NSApplicationDelegate {
     private let meetingNotifications = MeetingNotificationController()
     private var meetingAutoStop = MeetingRecordingAutoStopState()
     private var terminationIsPending = false
+    private let dictationHUD = DictationHUD()
+    private var dictationObservation: AnyCancellable?
+    private var shortcutObservation: AnyCancellable?
+    private var readinessObservation: AnyCancellable?
+    private var lastWorkspaceReady: Bool?
     private lazy var mainWindow = DropsiftWindowController(model: model)
 
     init(root: URL) {
@@ -109,6 +120,43 @@ final class AppController: NSObject, NSApplicationDelegate {
         menuBar.onToggle = { [weak self] in self?.model.toggleRecording() }
         menuBar.onOpenFolder = { [weak self] in self?.model.openRecordingsFolder() }
         menuBar.onQuit = { [weak self] in self?.shutdown() }
+        menuBar.onDictate = { [weak self] in self?.model.dictation.toggle() }
+        menuBar.onCopyDictation = { [weak self] in self?.model.dictation.copyLastTranscript() }
+        menuBar.onSettings = { [weak self] in self?.showSettingsFromMenu(nil) }
+        model.dictation.canStart = { [weak self] in self?.model.canUseWorkspace == true }
+        model.dictation.onTranscribe = { [weak self] directory in
+            guard let self else { throw CancellationError() }
+            return try await self.model.transcribeDictation(directory)
+        }
+        model.dictation.onOpenRecording = { [weak self] id in
+            guard let self else { return }
+            self.model.selectedRecordingID = id
+            self.model.selectedTimelineItemID = "recording:\(id)"
+            self.model.section = .timeline
+            self.showWindow()
+        }
+        model.globalShortcuts.onDictationPressed = { [weak self] in
+            guard let self else { return }
+            self.model.dictation.shortcutPressed(mode: self.model.globalShortcuts.preferences.mode)
+        }
+        model.globalShortcuts.onDictationReleased = { [weak self] in self?.model.dictation.shortcutReleased() }
+        model.globalShortcuts.onShowApp = { [weak self] in self?.showWindow() }
+        dictationObservation = model.dictation.objectWillChange.receive(on: RunLoop.main).sink { [weak self] in
+            guard let self else { return }
+            self.menuBar.updateDictation(self.model.dictation, shortcuts: self.model.globalShortcuts)
+            self.dictationHUD.update(self.model.dictation)
+        }
+        shortcutObservation = model.globalShortcuts.objectWillChange.receive(on: RunLoop.main).sink { [weak self] in
+            guard let self else { return }
+            self.menuBar.updateDictation(self.model.dictation, shortcuts: self.model.globalShortcuts)
+        }
+        menuBar.updateDictation(model.dictation, shortcuts: model.globalShortcuts)
+        menuBar.updateWorkspaceReady(model.canUseWorkspace, dictation: model.dictation, shortcuts: model.globalShortcuts)
+        readinessObservation = model.objectWillChange.receive(on: RunLoop.main).sink { [weak self] in
+            guard let self, self.lastWorkspaceReady != self.model.canUseWorkspace else { return }
+            self.lastWorkspaceReady = self.model.canUseWorkspace
+            self.menuBar.updateWorkspaceReady(self.model.canUseWorkspace, dictation: self.model.dictation, shortcuts: self.model.globalShortcuts)
+        }
         menuBar.update(recording: false, elapsed: nil)
         meetingNotifications.onStartRecording = { [weak self] meeting in
             guard let self, !self.model.isRecording else { return }
@@ -141,6 +189,7 @@ final class AppController: NSObject, NSApplicationDelegate {
         }
         model.onTranscriptionStateChange = { [weak self] status in
             self?.menuBar.updateTranscription(status)
+            self?.model.dictation.updateTranscriptionStatus(status)
         }
 
         installMainMenu()
@@ -148,8 +197,9 @@ final class AppController: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         meetingNotifications.configure()
-        model.startServices()
         showWindow()
+        model.startServices()
+        model.globalShortcuts.start()
     }
 
     func applicationShouldHandleReopen(
@@ -167,6 +217,7 @@ final class AppController: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        dictationHUD.close()
         model.shutdown()
     }
 
@@ -209,13 +260,13 @@ final class AppController: NSObject, NSApplicationDelegate {
     private func installMainMenu() {
         let mainMenu = NSMenu(title: "Main Menu")
 
-        let applicationMenu = NSMenu(title: "DropSift")
-        let applicationMenuItem = NSMenuItem(title: "DropSift", action: nil, keyEquivalent: "")
+        let applicationMenu = NSMenu(title: "QVAC Radiant")
+        let applicationMenuItem = NSMenuItem(title: "QVAC Radiant", action: nil, keyEquivalent: "")
         applicationMenuItem.submenu = applicationMenu
         mainMenu.addItem(applicationMenuItem)
 
         let about = NSMenuItem(
-            title: "About DropSift",
+            title: "About QVAC Radiant",
             action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)),
             keyEquivalent: ""
         )
@@ -240,7 +291,7 @@ final class AppController: NSObject, NSApplicationDelegate {
         applicationMenu.addItem(.separator())
 
         let hide = NSMenuItem(
-            title: "Hide DropSift",
+            title: "Hide QVAC Radiant",
             action: #selector(NSApplication.hide(_:)),
             keyEquivalent: "h"
         )
@@ -266,7 +317,7 @@ final class AppController: NSObject, NSApplicationDelegate {
         applicationMenu.addItem(.separator())
 
         let quit = NSMenuItem(
-            title: "Quit DropSift",
+            title: "Quit QVAC Radiant",
             action: #selector(quitFromMenu(_:)),
             keyEquivalent: "q"
         )
@@ -379,7 +430,7 @@ final class AppController: NSObject, NSApplicationDelegate {
         mainMenu.addItem(helpMenuItem)
         NSApp.helpMenu = helpMenu
         for (title, action) in [
-            ("DropSift Getting Started", #selector(openBetaGuide(_:))),
+            ("QVAC Radiant Getting Started", #selector(openBetaGuide(_:))),
             ("Privacy & Data", #selector(openPrivacy(_:))),
             ("Open-source Licenses", #selector(openNotices(_:))),
         ] {

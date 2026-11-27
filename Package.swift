@@ -13,7 +13,7 @@ let package = Package(
         .library(name: "DropsiftShared", targets: ["DropsiftShared"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.3.0"),
+        .package(url: "https://github.com/apple/swift-argument-parser.git", from: "1.8.2"),
         .package(url: "https://github.com/FluidInference/FluidAudio.git", from: "0.17.7"),
         .package(
             url: "https://github.com/ml-explore/mlx-swift-lm.git",
@@ -24,8 +24,8 @@ let package = Package(
             url: "https://github.com/ml-explore/mlx-swift",
             .upToNextMinor(from: "0.32.3")
         ),
-        .package(url: "https://github.com/huggingface/swift-huggingface.git", from: "0.9.0"),
-        .package(url: "https://github.com/huggingface/swift-transformers.git", from: "1.3.0"),
+        .package(url: "https://github.com/huggingface/swift-huggingface.git", from: "1.0.0", traits: []),
+        .package(url: "https://github.com/huggingface/swift-transformers.git", from: "1.3.5"),
     ],
     targets: [
         .target(

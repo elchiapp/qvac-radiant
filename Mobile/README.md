@@ -1,4 +1,8 @@
-# DropSift for iPhone and Apple Watch
+# QVAC Radiant for iPhone and Apple Watch
+
+Formerly DropSift. Display names and adaptive jade accents match the Mac.
+Existing bundle identifiers, saved preferences, Watch pairing, bookmarks, and
+the shared `iCloud Drive/DropSift` folder remain unchanged.
 
 ## What is included
 

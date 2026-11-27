@@ -9,7 +9,7 @@ struct SettingsView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("DropSift settings")
+                Text("QVAC Radiant settings")
                     .font(.title2.weight(.semibold))
                 Spacer()
                 Button("Done") { dismiss() }
@@ -24,6 +24,16 @@ struct SettingsView: View {
                 VStack(alignment: .leading, spacing: 14) {
 
                     DesktopAppearanceSettings()
+
+                    Divider()
+
+                    Button("Review selected-model setup") { dismiss() }
+                    if !model.modelReadiness.isReady {
+                        Text("Normal app use is locked until all selected models are verified. You can change the model/backend here while setup runs.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+
+                    DictationSettingsView(shortcuts: model.globalShortcuts, dictation: model.dictation)
 
                     Divider()
 
@@ -49,7 +59,7 @@ struct SettingsView: View {
                             Text("Meeting detection")
                                 .font(.headline)
                             Text(
-                                "Watch locally for known meeting apps or browsers using microphone input, then ask before recording. DropSift never starts automatically."
+                                "Watch locally for known meeting apps or browsers using microphone input, then ask before recording. QVAC Radiant never starts automatically."
                             )
                             .font(.caption)
                             .foregroundStyle(.secondary)
@@ -82,10 +92,13 @@ struct SettingsView: View {
                             }
                         }
                         .pickerStyle(.segmented)
-                        .disabled(model.isAnswering || model.isAITransitioning)
+                        .disabled(!model.canChangeModelSelection)
                         Text(model.aiBackend.shortDetail)
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                        Toggle("Speaker detection", isOn: Binding(get: { model.speakerDetectionEnabled }, set: { model.selectSpeakerDetection($0) }))
+                        Text("When enabled, the selected backend’s speaker models must finish setup before recording.")
+                            .font(.caption).foregroundStyle(.secondary)
                         if model.aiBackend == .qvac {
                             Picker("Speech route", selection: Binding(
                                 get: { model.qvacSpeechSettings.route },
@@ -119,10 +132,10 @@ struct SettingsView: View {
                                 "Experimental: review transcripts carefully. Native transcription is recommended for important long recordings."
                             )
                             .font(.caption)
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(AppPalette.warning)
                             Text("Review quiet or noisy recordings. These speech models can produce invented text when no speech is present.")
                                 .font(.caption)
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(AppPalette.warning)
                             Button("Show speech performance logs") {
                                 let directory = model.qvacSpeechSettings.performanceDirectory
                                 try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -196,7 +209,7 @@ struct SettingsView: View {
                     Divider()
 
                     HStack {
-                        Text("DropSift version")
+                        Text("QVAC Radiant version")
                             .font(.caption.weight(.semibold))
                         Spacer()
                         Text(versionLabel)
@@ -234,14 +247,14 @@ struct SettingsView: View {
             Text(
                 "\(requestedModel.name)’s downloaded files (\(requestedModel.downloadLabel)) will be moved to the macOS Trash. "
                     + (requestedModel.id == model.selectedModelID
-                        ? "DropSift will unload it first. "
+                        ? "QVAC Radiant will unload it first. "
                         : "")
                     + "Your recordings, notes, and conversations will not be affected."
             )
         }
     }
 
-    static func scrollHeight(screenHeight: CGFloat) -> CGFloat {
+    nonisolated static func scrollHeight(screenHeight: CGFloat) -> CGFloat {
         max(240, min(660, screenHeight - 170))
     }
 
@@ -306,7 +319,7 @@ struct SettingsView: View {
                     if cached {
                         Text("Downloaded")
                             .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.green)
+                            .foregroundStyle(AppPalette.success)
                     }
                 }
 
@@ -383,7 +396,7 @@ struct SettingsView: View {
                     )
                 }
 
-                if cached {
+                if cached && model.aiBackend == .native {
                     Button("Delete", role: .destructive) {
                         model.requestDeleteModel(plan.model)
                     }
@@ -399,28 +412,38 @@ struct SettingsView: View {
 
     @ViewBuilder
     private var selectedModelAction: some View {
-        switch model.aiStatus {
+        if model.modelReadiness.isPreparing {
+            Button("Pause setup") { model.pauseBuiltInAIDownload() }
+        } else if model.modelReadiness.isReady {
+            Label("Verified locally", systemImage: "checkmark.circle")
+                .font(.caption).foregroundStyle(AppPalette.success)
+        } else {
+          switch model.aiStatus {
         case .notDownloaded:
             Button(model.aiDownloadIsPaused ? "Resume download" : "Download") {
                 model.downloadBuiltInAI()
             }
                 .buttonStyle(.borderedProminent)
+                .tint(AppPalette.action)
         case .downloaded:
-            Button("Load") { model.downloadBuiltInAI() }
+            Button("Verify setup") { model.downloadBuiltInAI() }
                 .buttonStyle(.borderedProminent)
+                .tint(AppPalette.action)
         case .failed:
             Button("Retry") { model.downloadBuiltInAI() }
                 .buttonStyle(.borderedProminent)
+                .tint(AppPalette.action)
         case .ready:
             Label("In use", systemImage: "checkmark")
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(.green)
+                .foregroundStyle(AppPalette.success)
         case .downloading:
             if model.aiDownloadIsStalled {
                 Button("Resume download") {
                     model.restartBuiltInAIDownload()
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(AppPalette.action)
             } else {
                 Button("Pause") {
                     model.pauseBuiltInAIDownload()
@@ -431,13 +454,14 @@ struct SettingsView: View {
                 model.pauseBuiltInAIDownload()
             }
         }
+        }
     }
 
     private var statusColor: Color {
         switch model.aiStatus {
         case .notDownloaded, .downloaded: .secondary
-        case .downloading, .loading: .orange
-        case .ready: .green
+        case .downloading, .loading: AppPalette.warning
+        case .ready: AppPalette.success
         case .failed: .red
         }
     }
@@ -549,6 +573,7 @@ struct ModelRecommendationView: View {
                     model.useRecommendedModel()
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(AppPalette.action)
                 .keyboardShortcut(.defaultAction)
             }
         }
@@ -577,7 +602,7 @@ enum ModelRecommendationCopy {
         selectedModelName: String,
         recommendedModelName: String
     ) -> String {
-        "DropSift is currently using \(selectedModelName). Based on this Mac, the recommended option is \(recommendedModelName)."
+        "QVAC Radiant is currently using \(selectedModelName). Based on this Mac, the recommended option is \(recommendedModelName)."
     }
 
     static func keepButtonTitle(selectedModelName: String) -> String {

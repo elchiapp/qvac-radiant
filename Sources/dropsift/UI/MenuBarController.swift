@@ -1,15 +1,19 @@
 import AppKit
 import QuartzCore
 
-/// Status bar item in the top-right of the menu bar. Shows recording state at
-/// a glance and provides the only persistent control surface for the daemon
-/// (since we run as `.accessory` — no dock icon, no main window).
+/// Persistent capture controls, including dictation from another application.
 @MainActor
 final class MenuBarController {
     private let statusItem: NSStatusItem
     private let stateLabel: NSMenuItem
     private let transcriptionLabel: NSMenuItem
     private let toggleItem: NSMenuItem
+    private let dictationItem: NSMenuItem
+    private let dictationLabel: NSMenuItem
+    private let copyDictationItem: NSMenuItem
+    private var meetingRecording = false
+    private var dictationRecording = false
+    private var workspaceReady = false
     private var recordingPulseTimer: Timer?
     private var pulseDimmed = false
 
@@ -17,6 +21,9 @@ final class MenuBarController {
     var onToggle: (() -> Void)?
     var onOpenFolder: (() -> Void)?
     var onQuit: (() -> Void)?
+    var onDictate: (() -> Void)?
+    var onCopyDictation: (() -> Void)?
+    var onSettings: (() -> Void)?
 
     init() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
@@ -25,11 +32,23 @@ final class MenuBarController {
         menu.autoenablesItems = false
 
         let show = NSMenuItem(
-            title: "Open DropSift",
+            title: "Open QVAC Radiant",
             action: #selector(showClicked),
             keyEquivalent: ""
         )
         menu.addItem(show)
+        menu.addItem(.separator())
+
+        dictationItem = NSMenuItem(title: "Start dictation", action: #selector(dictationClicked), keyEquivalent: "")
+        menu.addItem(dictationItem)
+        dictationLabel = NSMenuItem(title: "Ready to dictate", action: nil, keyEquivalent: "")
+        dictationLabel.isEnabled = false
+        menu.addItem(dictationLabel)
+        copyDictationItem = NSMenuItem(title: "Copy last dictation transcript", action: #selector(copyDictationClicked), keyEquivalent: "")
+        copyDictationItem.isEnabled = false
+        menu.addItem(copyDictationItem)
+        let settings = NSMenuItem(title: "Dictation & shortcut settings…", action: #selector(settingsClicked), keyEquivalent: "")
+        menu.addItem(settings)
         menu.addItem(.separator())
 
         stateLabel = NSMenuItem(title: "idle", action: nil, keyEquivalent: "")
@@ -60,13 +79,13 @@ final class MenuBarController {
         menu.addItem(.separator())
 
         let quit = NSMenuItem(
-            title: "Quit DropSift",
+            title: "Quit QVAC Radiant",
             action: #selector(quitClicked),
             keyEquivalent: "q"
         )
         menu.addItem(quit)
 
-        for item in [show, toggleItem, openFolder, quit] {
+        for item in [show, toggleItem, openFolder, quit, dictationItem, copyDictationItem, settings] {
             item.target = self
         }
 
@@ -85,10 +104,42 @@ final class MenuBarController {
     /// counter lives in the menu's state label. Call once a second while
     /// recording.
     func update(recording: Bool, elapsed: String?) {
+        meetingRecording = recording
         stateLabel.title = recording ? "● recording · \(elapsed ?? "0:00")" : "idle"
         toggleItem.title = recording ? "Stop recording" : "Start recording"
-        statusItem.button?.contentTintColor = recording ? .systemRed : nil
-        recording ? startRecordingPulse() : stopRecordingPulse()
+        toggleItem.isEnabled = recording || workspaceReady
+        updateIcon()
+    }
+
+    func updateDictation(_ dictation: DictationController, shortcuts: GlobalShortcutController) {
+        dictationRecording = dictation.isCapturing
+        let hint = shortcuts.preferences.dictationEnabled ? " · \(shortcuts.preferences.dictation.label)" : ""
+        dictationItem.title = (dictation.isCapturing ? "Stop dictation" : "Start dictation") + hint
+        dictationItem.isEnabled = (workspaceReady || dictation.isCapturing) && dictation.phase != .saving
+        dictationLabel.title = dictation.isCapturing ? "● Dictating · \(dictation.elapsed)"
+            : workspaceReady ? dictation.status : "Finish selected-model setup · Open QVAC Radiant"
+        dictationLabel.toolTip = dictation.status
+        copyDictationItem.isEnabled = workspaceReady && !dictation.lastTranscript.isEmpty
+        updateIcon()
+    }
+
+    func updateWorkspaceReady(_ ready: Bool, dictation: DictationController, shortcuts: GlobalShortcutController) {
+        workspaceReady = ready
+        toggleItem.isEnabled = ready || meetingRecording
+        updateDictation(dictation, shortcuts: shortcuts)
+    }
+
+    private func updateIcon() {
+        let active = meetingRecording || dictationRecording
+        let image = dictationRecording
+            ? NSImage(systemSymbolName: "mic.fill", accessibilityDescription: "Dictation is active")
+            : Self.siftImage()
+        image?.isTemplate = true
+        statusItem.button?.image = image
+        statusItem.button?.toolTip = dictationRecording ? "QVAC Radiant · Dictation active"
+            : meetingRecording ? "QVAC Radiant · Meeting recording" : "QVAC Radiant · Dictation & recordings"
+        statusItem.button?.contentTintColor = active ? .systemRed : nil
+        active ? startRecordingPulse() : stopRecordingPulse()
     }
 
     /// Show transcription progress/failure as a second status line in the
@@ -150,4 +201,7 @@ final class MenuBarController {
     @objc private func toggleClicked() { onToggle?() }
     @objc private func openFolderClicked() { onOpenFolder?() }
     @objc private func quitClicked() { onQuit?() }
+    @objc private func dictationClicked() { onDictate?() }
+    @objc private func copyDictationClicked() { onCopyDictation?() }
+    @objc private func settingsClicked() { onSettings?() }
 }

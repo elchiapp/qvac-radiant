@@ -241,6 +241,7 @@ private struct DropsiftHubDownloader: Downloader {
     let client: HubClient
     let cache: HubCache
     let root: URL
+    var allowsDownloads = false
 
     func download(
         id: String,
@@ -259,6 +260,7 @@ private struct DropsiftHubDownloader: Downloader {
             progressHandler(progress)
             return snapshot
         }
+        guard allowsDownloads else { throw ModelReadinessError.missingLocalModel(id) }
         guard let repo = Repo.ID(rawValue: id) else {
             throw BuiltInLLMEngine.EngineError.invalidRepositoryID(id)
         }
@@ -550,9 +552,11 @@ actor BuiltInLLMEngine {
     typealias StateHandler = @Sendable (String, BuiltInAIState) -> Void
 
     private let cacheRoot: URL
+    private let allowsDownloads: Bool
     private var plan: BuiltInModelPlan
     private var container: ModelContainer?
     private var loadedModelID: String?
+    private var inventory: LocalModelInventory?
     private var preparation: (
         id: UUID,
         modelID: String,
@@ -561,8 +565,9 @@ actor BuiltInLLMEngine {
     private var stateHandler: StateHandler?
     private let generationGate = LocalGenerationGate()
 
-    init(cacheRoot: URL, plan: BuiltInModelPlan) {
+    init(cacheRoot: URL, plan: BuiltInModelPlan, allowsDownloads: Bool = false) {
         self.cacheRoot = cacheRoot
+        self.allowsDownloads = allowsDownloads
         self.plan = plan
         configureMemoryLimit(for: plan)
     }
@@ -747,6 +752,12 @@ actor BuiltInLLMEngine {
         throw EngineError.requiresAppleSilicon
         #else
         if let container, loadedModelID == plan.model.id {
+            guard inventory?.isCurrent == true else {
+                self.container = nil
+                loadedModelID = nil
+                emit(.failed(ModelReadinessError.missingLocalModel(plan.model.name).localizedDescription))
+                throw ModelReadinessError.missingLocalModel(plan.model.name)
+            }
             return container
         }
         if let preparation, preparation.modelID == plan.model.id {
@@ -761,6 +772,11 @@ actor BuiltInLLMEngine {
         let modelID = requestedPlan.model.id
         let preparationID = UUID()
         let cached = Self.hasCachedModel(requestedPlan.model, in: cacheRoot)
+        guard cached || allowsDownloads else {
+            let error = ModelReadinessError.missingLocalModel(requestedPlan.model.name)
+            emit(.failed(error.localizedDescription))
+            throw error
+        }
         emit(
             cached
                 ? .loading
@@ -772,6 +788,7 @@ actor BuiltInLLMEngine {
                 )
         )
         let root = cacheRoot
+        let allowsDownloads = allowsDownloads
         let task = Task<ModelContainer, Error> {
             try FileManager.default.createDirectory(
                 at: root,
@@ -779,15 +796,17 @@ actor BuiltInLLMEngine {
             )
             let cache = HubCache(cacheDirectory: root)
             let client = PublicModelHub.client(cache: cache)
-            let configuration = ModelConfiguration(
-                id: modelID,
-                extraEOSTokens: ["<|im_end|>"]
-            )
+            let local = CachedModelSnapshot.resolve(modelID: modelID, revision: "main", in: root)
+            guard allowsDownloads || local != nil else { throw ModelReadinessError.missingLocalModel(modelID) }
+            let configuration = local.map {
+                ModelConfiguration(directory: $0, extraEOSTokens: ["<|im_end|>"])
+            } ?? ModelConfiguration(id: modelID, extraEOSTokens: ["<|im_end|>"])
             return try await LLMModelFactory.shared.loadContainer(
                 from: DropsiftHubDownloader(
                     client: client,
                     cache: cache,
-                    root: root
+                    root: root,
+                    allowsDownloads: allowsDownloads
                 ),
                 using: #huggingFaceTokenizerLoader(),
                 configuration: configuration,
@@ -828,6 +847,10 @@ actor BuiltInLLMEngine {
             }
             container = loaded
             loadedModelID = modelID
+            guard let snapshot = CachedModelSnapshot.resolve(modelID: modelID, revision: "main", in: cacheRoot) else {
+                throw ModelReadinessError.missingLocalModel(modelID)
+            }
+            inventory = try LocalModelInventory(directory: snapshot)
             preparation = nil
             emit(.ready)
             return loaded

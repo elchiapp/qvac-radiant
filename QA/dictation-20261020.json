@@ -1,0 +1,35 @@
+{
+  "id": "QVAC-0019",
+  "title": "Mac global dictation, clipboard delivery and configurable app shortcuts",
+  "date": "2026-10-20",
+  "version": "1.0.67",
+  "build": "2026102004",
+  "tags": ["app", "severity:unclassified", "state:needs-double-check", "platform:macos", "area:audio", "area:shortcuts", "area:clipboard", "topology:desktop-1"],
+  "kind": "feature-acceptance-record",
+  "request": "Dictate from any app. Save and process audio. Copy transcription to the clipboard. Add a menu-bar control, customizable toggle/hold shortcut and a double-Command app shortcut.",
+  "contract": [
+    "Control-Shift-Space toggles microphone-only dictation by default. Settings allows another combination or hold-to-talk.",
+    "Open app defaults to two clean taps of the same Command key. Accessibility is requested only from its explicit Settings control.",
+    "Carbon registers key combinations without observing all typed text. Optional gesture observation retains no characters or key history.",
+    "Save a manifest before capture and stream CAF audio to the existing library. Stop finalizes audio before requesting speech recognition.",
+    "Use the selected Native/QVAC backend and existing title/summary/insight queues. Explicit dictation bypasses the automatic-meeting-transcription preference.",
+    "Do not stop, resume or replace an active meeting session. Do not engage microphone voice-processing or duck playback for dictation.",
+    "Keep keyboard focus in the current app. Show a non-activating HUD and menu-bar recording state. Never paste automatically.",
+    "Copy only the newest nonempty live dictation. Older jobs, launch recovery and transcript regeneration cannot replay text onto the clipboard.",
+    "Preserve audio on speech failure. Save retries must not start a second recorder. Quit must finalize audio without starting new inference.",
+    "Do not add idle polling. Record timers exist only during capture, plus one bounded HUD dismissal deadline."
+  ],
+  "automatedEvidence": "Tests/dropsiftTests/DictationTests.swift; release logs, previews, artifact hashes and source manifest in the local dictation workspace.",
+  "validationBoundary": "Synthetic speech, microphone, permission and clipboard adapters. Headless renders are not packaged UI acceptance. No private recordings, real capture, account-backed skills, credential reads or installed-app restart.",
+  "requiredManualChecks": [
+    "Install the exact new signed artifact on the local M5 without replacing a running recording.",
+    "Grant/deny/revoke microphone and optional Accessibility access through native macOS controls.",
+    "Test toggle, hold and double-Command from another app; verify focus and no conflicts with its shortcuts.",
+    "Record a synthetic phrase while a separate meeting capture runs. Verify both retained audio tracks and stopping one does not stop the other.",
+    "Transcribe the saved synthetic phrase using each installed backend and verify final clipboard text, summary and insights.",
+    "Check sleep/lock, secure input, pause/resume of other work, cloud hydration, and quit during capture.",
+    "Capture test-specific footage before asserting packaged UI results. No footage was captured for the logic-only run."
+  ],
+  "mobile": "System-wide desktop key observation is Mac-only. Existing shared microphone-recording schema remains compatible with iPhone and Watch. No 1.0.67 device or TestFlight certification is claimed.",
+  "distribution": "Developer ID packaging and resource verification do not establish notarization, clean-Mac acceptance or public-distribution readiness."
+}

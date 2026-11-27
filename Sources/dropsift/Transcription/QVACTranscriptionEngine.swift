@@ -44,7 +44,7 @@ actor QVACTranscriptionEngine: TranscriptionEngine {
         let started = ProcessInfo.processInfo.systemUptime
         var params = settings.bridgeParams
         params.speechModelPath = explicitModelPath
-        _ = try await runtime.request(
+        do { _ = try await runtime.request(
             "prepareTranscription",
             params: params,
             onEvent: { [onPreparationProgress] event in
@@ -54,7 +54,10 @@ actor QVACTranscriptionEngine: TranscriptionEngine {
                     event.detail ?? "Preparing QVAC Parakeet model"
                 )
             }
-        )
+        ) } catch {
+            if error is CancellationError { throw error }
+            throw ModelReadinessError.verificationFailed("\(model): \(error.localizedDescription)")
+        }
         prepared = true
         preparedGeneration = await runtime.currentGeneration()
         await onPerformance?(SpeechPerformanceMetric(phase: "prepare", settings: settings,
@@ -210,7 +213,11 @@ actor QVACSpeakerDiarizationEngine: SpeakerDiarization {
         guard !prepared || preparedGeneration != generation else { return }
         prepared = false
         preparedGeneration = nil
-        _ = try await runtime.request("prepareDiarization", params: settings.bridgeParams)
+        do { _ = try await runtime.request("prepareDiarization", params: settings.bridgeParams) }
+        catch {
+            if error is CancellationError { throw error }
+            throw ModelReadinessError.verificationFailed("\(model): \(error.localizedDescription)")
+        }
         prepared = true
         preparedGeneration = await runtime.currentGeneration()
     }

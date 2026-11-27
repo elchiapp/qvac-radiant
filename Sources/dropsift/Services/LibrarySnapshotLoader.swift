@@ -1,3 +1,4 @@
+import DropsiftShared
 import Foundation
 
 struct LibraryFileRevision: Equatable, Sendable {
@@ -56,6 +57,16 @@ struct LibrarySnapshot: Sendable {
     let changed: Bool
 }
 
+struct LibraryStartupSnapshot: Sendable {
+    var recordings: [RecordingItem] = []
+    var knowledgeItems: [KnowledgeItem] = []
+    var tasks: [SharedTask] = []
+    var entities: [SharedSemanticEntity] = []
+    var reviews: [SharedSemanticReview] = []
+    var threads: [ChatThread] = []
+    var assetIdentities: [String: String] = [:]
+}
+
 /// Metadata checks run only after real events or explicit user actions.
 /// Unchanged items retain their parsed transcript and extracted content.
 actor LibrarySnapshotLoader {
@@ -66,6 +77,7 @@ actor LibrarySnapshotLoader {
 
     private let root: URL
     private let knowledgeRoot: URL
+    private let initialRead: @Sendable () throws -> LibraryStartupSnapshot
     private var recordings: [URL: Entry<RecordingItem>] = [:]
     private var knowledge: [URL: Entry<KnowledgeItem>] = [:]
     private static let filenames = [
@@ -74,9 +86,20 @@ actor LibrarySnapshotLoader {
         "summary.json", ".recording-active", ".transcription-pending",
     ]
 
-    init(root: URL, knowledgeRoot: URL, recordings: [RecordingItem], knowledge: [KnowledgeItem]) {
+    init(
+        root: URL, knowledgeRoot: URL,
+        recordings: [RecordingItem] = [], knowledge: [KnowledgeItem] = [],
+        initialRead: (@Sendable () throws -> LibraryStartupSnapshot)? = nil,
+        migrateLegacyRecordings: Bool = true
+    ) {
         self.root = root
         self.knowledgeRoot = knowledgeRoot
+        self.initialRead = initialRead ?? {
+            try Self.readInitialLibrary(
+                root: root, knowledgeRoot: knowledgeRoot,
+                migrateLegacyRecordings: migrateLegacyRecordings
+            )
+        }
         for item in recordings {
             self.recordings[Self.directoryKey(item.directory)] = Entry(
                 revision: Self.revision(in: item.directory), item: item
@@ -87,6 +110,57 @@ actor LibrarySnapshotLoader {
                 revision: Self.revision(in: item.directory), item: item
             )
         }
+    }
+
+    /// A File Provider read can wait for hydration for minutes. Keep all initial
+    /// content reads, migrations and monitor enumeration on this actor, never in
+    /// AppModel.init or a main-actor Task that merely looks asynchronous.
+    func loadInitialLibrary() throws -> LibraryStartupSnapshot {
+        let snapshot = try initialRead()
+        recordings.removeAll()
+        knowledge.removeAll()
+        for item in snapshot.recordings {
+            recordings[Self.directoryKey(item.directory)] = Entry(
+                revision: Self.revision(in: item.directory), item: item
+            )
+        }
+        for item in snapshot.knowledgeItems {
+            knowledge[Self.directoryKey(item.directory)] = Entry(
+                revision: Self.revision(in: item.directory), item: item
+            )
+        }
+        return snapshot
+    }
+
+    nonisolated static func readInitialLibrary(
+        root: URL, knowledgeRoot: URL, migrateLegacyRecordings: Bool
+    ) throws -> LibraryStartupSnapshot {
+        let manager = FileManager.default
+        try manager.createDirectory(at: root, withIntermediateDirectories: true)
+        try manager.createDirectory(at: knowledgeRoot, withIntermediateDirectories: true)
+        guard manager.isWritableFile(atPath: root.path) else {
+            throw CocoaError(.fileWriteNoPermission)
+        }
+        // Surface folder-access errors instead of publishing a false empty library.
+        _ = try manager.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
+        _ = try manager.contentsOfDirectory(at: knowledgeRoot, includingPropertiesForKeys: nil)
+        if migrateLegacyRecordings {
+            RecordingLibrary.copyLegacyRecordingsIfNeeded(to: root)
+        }
+        RecordingSession.clearStaleActiveMarkers(in: root)
+        let semantics = SharedSemanticStore(root: root.deletingLastPathComponent())
+        return LibraryStartupSnapshot(
+            recordings: RecordingLibrary.load(from: root, refreshGeneratedTitles: false),
+            knowledgeItems: KnowledgeLibrary.load(from: knowledgeRoot, refreshGeneratedTitles: false),
+            tasks: semantics.loadTasks(), entities: semantics.loadEntities(),
+            reviews: semantics.loadPendingReviews(),
+            threads: ChatStore(directory: root.deletingLastPathComponent()
+                .appendingPathComponent("Threads", isDirectory: true)).load()
+                .sorted { $0.updatedAt > $1.updatedAt },
+            assetIdentities: LibraryChangeMonitor.captureAssetIdentities(
+                recordingRoot: root, knowledgeRoot: knowledgeRoot
+            )
+        )
     }
 
     func load(refreshGeneratedTitles: Bool) -> LibrarySnapshot {

@@ -26,7 +26,7 @@ struct MobileCaptureView: View {
                 VStack(spacing: 6) {
                     Text("Capture anything")
                         .font(.largeTitle.bold())
-                    Text("It lands in the same private DropSift timeline.")
+                    Text("It lands in the same private QVAC Radiant timeline.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -38,7 +38,7 @@ struct MobileCaptureView: View {
                         title: "Add note",
                         subtitle: "Write in Markdown",
                         icon: "note.text.badge.plus",
-                        color: .yellow
+                        color: AppPalette.secondaryAccent
                     ) {
                         showingNote = true
                     }
@@ -47,7 +47,7 @@ struct MobileCaptureView: View {
                         title: "Add doc",
                         subtitle: "PDF, text, files",
                         icon: "doc.badge.plus",
-                        color: .blue
+                        color: AppPalette.accent
                     ) {
                         showingDocuments = true
                     }
@@ -57,7 +57,7 @@ struct MobileCaptureView: View {
                             title: "Add image",
                             subtitle: "OCR runs locally",
                             icon: "photo.badge.plus",
-                            color: .purple
+                            color: AppPalette.accent
                         )
                     }
                     .buttonStyle(.plain)
@@ -66,7 +66,7 @@ struct MobileCaptureView: View {
                         title: "Add recording",
                         subtitle: "Import and transcribe",
                         icon: "waveform.badge.plus",
-                        color: .orange
+                        color: AppPalette.secondaryAccent
                     ) {
                         showingAudio = true
                     }
@@ -84,7 +84,7 @@ struct MobileCaptureView: View {
                             icon: model.recorder.isRecording
                                 ? "stop.circle.fill"
                                 : "record.circle",
-                            color: .red
+                            color: model.recorder.isRecording ? .red : AppPalette.accent
                         )
                     }
                     .buttonStyle(.plain)
@@ -109,7 +109,8 @@ struct MobileCaptureView: View {
             }
             .padding(18)
         }
-        .navigationTitle("DropSift")
+        .background(AppPalette.canvas)
+        .navigationTitle("QVAC Radiant")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $showingNote) {
             NewNoteSheet(model: model)
@@ -177,7 +178,7 @@ struct MobileCaptureView: View {
             Label("Connect your shared iCloud library", systemImage: "icloud.and.arrow.up")
                 .font(.headline)
             Text(
-                "Choose the DropSift folder in iCloud Drive once. iPhone, Watch, and Mac will then use the same files."
+                "Choose the existing DropSift folder in iCloud Drive once. iPhone, Watch, and Mac will then use the same files."
             )
             .font(.subheadline)
             .foregroundStyle(.secondary)
@@ -185,10 +186,11 @@ struct MobileCaptureView: View {
                 showingLibraryPicker = true
             }
             .buttonStyle(.borderedProminent)
+            .tint(AppPalette.action)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(16)
-        .background(.blue.opacity(0.09), in: RoundedRectangle(cornerRadius: 18))
+        .background(AppPalette.accent.opacity(0.06), in: RoundedRectangle(cornerRadius: 18))
     }
 
     private func captureButton(
@@ -232,7 +234,7 @@ struct MobileCaptureView: View {
         }
         .frame(maxWidth: .infinity, minHeight: 145, alignment: .leading)
         .padding(15)
-        .background(.background, in: RoundedRectangle(cornerRadius: 20))
+        .background(AppPalette.surface, in: RoundedRectangle(cornerRadius: 20))
         .overlay {
             RoundedRectangle(cornerRadius: 20)
                 .stroke(.quaternary, lineWidth: 1)

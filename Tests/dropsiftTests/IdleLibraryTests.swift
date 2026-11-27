@@ -102,7 +102,9 @@ func libraryMonitorDeliversFileChangesAndDoesNoIdleRefresh() async throws {
     let monitor = LibraryChangeMonitor(recordingRoot: recordings, knowledgeRoot: items) {
         deliveries.append($0)
     }
-    monitor.start()
+    monitor.start(initialAssetIdentities: LibraryChangeMonitor.captureAssetIdentities(
+        recordingRoot: recordings, knowledgeRoot: items
+    ))
     defer { monitor.stop() }
     try Data("Synced notes".utf8).write(to: call.appendingPathComponent("notes.md"), options: .atomic)
     for _ in 0..<80 {

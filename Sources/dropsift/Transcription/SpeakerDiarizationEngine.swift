@@ -1,4 +1,5 @@
 import FluidAudio
+import CoreML
 import Foundation
 
 struct DetectedSpeakerTurn: Sendable, Equatable {
@@ -24,16 +25,21 @@ final class SpeakerDiarizationEngine: SpeakerDiarization, @unchecked Sendable {
     let model = "pyannote-community-1-wespeaker-vbx-coreml"
 
     private let config: OfflineDiarizerConfig
+    private let allowsDownloads: Bool
+    private let onProgress: (@Sendable (Double, String) -> Void)?
 
     // OfflineDiarizerManager uses read-only Core ML models after preparation
     // but does not declare Sendable. TranscriptionCoordinator is an actor and
     // serializes every call into this wrapper.
     private var manager: OfflineDiarizerManager?
+    private var inventory: LocalModelInventory?
 
     init(
         expectedSpeakerCount: Int? = nil,
         clusteringThreshold: Double? = nil,
-        recoverUnassignedSpeech: Bool = false
+        recoverUnassignedSpeech: Bool = false,
+        allowsDownloads: Bool = false,
+        onProgress: (@Sendable (Double, String) -> Void)? = nil
     ) {
         var config = OfflineDiarizerConfig.default
         if let expectedSpeakerCount {
@@ -46,16 +52,53 @@ final class SpeakerDiarizationEngine: SpeakerDiarization, @unchecked Sendable {
             config.zeroVoteReembed = .init(enabled: true, minDurationSeconds: 0.4)
         }
         self.config = config
+        self.allowsDownloads = allowsDownloads
+        self.onProgress = onProgress
     }
 
     func prepare() async throws {
-        guard manager == nil else { return }
+        if manager != nil {
+            guard inventory?.isCurrent == true else { throw ModelReadinessError.missingLocalModel(model) }
+            return
+        }
         let manager = OfflineDiarizerManager(config: config)
-        try await manager.prepareModels()
+        let root = OfflineDiarizerModels.defaultModelsDirectory()
+        if allowsDownloads {
+            try await ModelHub.download(.diarizer, to: root, variant: "offline", progressHandler: { [onProgress] value in
+                onProgress?(value.fractionCompleted, "Preparing selected speaker models")
+            })
+        }
+        // Manual loading has no retry-with-redownload or cache deletion path.
+        let directory = root.appendingPathComponent(Repo.diarizer.folderName)
+        do {
+            func load(_ name: String, units: MLComputeUnits = .all) throws -> MLModel {
+                let config = MLModelConfiguration(); config.computeUnits = units
+                return try MLModel(contentsOf: directory.appendingPathComponent(name), configuration: config)
+            }
+            let data = try Data(contentsOf: directory.appendingPathComponent(ModelNames.OfflineDiarizer.pldaParameters))
+            let object = try JSONSerialization.jsonObject(with: data) as? [String: Any]
+            guard let tensors = object?["tensors"] as? [String: Any],
+                  let psi = tensors["psi"] as? [String: Any],
+                  let encoded = psi["data_base64"] as? String,
+                  let bytes = Data(base64Encoded: encoded, options: .ignoreUnknownCharacters),
+                  !bytes.isEmpty, bytes.count % MemoryLayout<Float>.size == 0 else { throw ModelReadinessError.verificationFailed(model) }
+            let values = bytes.withUnsafeBytes { raw in
+                stride(from: 0, to: raw.count, by: 4).map { Double(raw.loadUnaligned(fromByteOffset: $0, as: Float.self)) }
+            }
+            let models = try OfflineDiarizerModels(
+                segmentationModel: load(ModelNames.OfflineDiarizer.segmentationPath),
+                fbankModel: load(ModelNames.OfflineDiarizer.fbankPath, units: .cpuOnly),
+                embeddingModel: load(ModelNames.OfflineDiarizer.embeddingPath),
+                pldaRhoModel: load(ModelNames.OfflineDiarizer.pldaRhoPath),
+                pldaPsi: values, compilationDuration: 0)
+            manager.initialize(models: models)
+        } catch { throw ModelReadinessError.verificationFailed(model) }
         self.manager = manager
+        inventory = try LocalModelInventory(directory: directory)
     }
 
     func diarize(_ audio: URL) async throws -> [DetectedSpeakerTurn] {
+        guard inventory?.isCurrent == true else { throw ModelReadinessError.missingLocalModel(model) }
         guard let manager else {
             throw DiarizerError.notInitialized
         }

@@ -130,7 +130,7 @@ actor QVACLLMEngine {
                 ready = false
                 readyGeneration = nil
                 await runtime.restart()
-                emit(.failed(error.localizedDescription))
+                emit(.failed(ModelReadinessError.verificationFailed("\(selectedPlan.model.name): \(error.localizedDescription)").localizedDescription))
             }
             throw error
         }

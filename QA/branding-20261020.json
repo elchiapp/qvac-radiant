@@ -1,0 +1,26 @@
+{
+  "id": "QVAC-0017",
+  "title": "QVAC Positron display identity and restrained adaptive palette",
+  "date": "2026-10-20",
+  "version": "1.0.65",
+  "build": "2026102002",
+  "tags": ["app", "severity:low", "state:fixed-automated", "platform:macos", "platform:ios", "platform:watchos", "area:appearance", "area:packaging"],
+  "request": "Rename the app QVAC Positron and use more elegant/subtle QVAC-style colors.",
+  "changes": [
+    "Update visible app, assistant, menu, notification, permission and mobile/Watch labels.",
+    "Package QVAC Positron.app and matching ZIP/DMG names while keeping the internal dropsift executable.",
+    "Use shared jade/slate accents, off-white/charcoal surfaces, softer selections and muted speaker colors.",
+    "Keep active-recording, error and urgent red as a safety signal.",
+    "Keep the approved QVAC strong-brain icon, bundle IDs, preferences, bookmarks, backend/model choices, cache paths and existing DropSift library folder unchanged.",
+    "Preserve the verified asynchronous startup fix and chat message geometry."
+  ],
+  "verification": {
+    "swiftTests": 133,
+    "nodeTests": 23,
+    "adaptiveNativeAccent": "Verified against shared light/dark RGB values.",
+    "contrast": "New accent, slate, warning, and speaker text tokens exceed 4.5 against canvas/surface/sidebar in both themes. White action labels exceed 4.5 against the action fill. This is targeted contrast testing, not a whole-app accessibility certification.",
+    "previews": "Real CaptureView and appearance controls rendered offscreen in both themes with synthetic data. No production app launch, user-library read, inference or recording.",
+    "initialFailures": "One speaker tone measured about 4.48 on light surfaces; darkened and passed. Old product-name test expectations updated. The initial failed run is retained in local release evidence."
+  },
+  "notClaimed": ["M5 acceptance of 1.0.65", "physical mobile/Watch runtime", "TestFlight upload", "notarization", "Git commit/push while signing authorization is unavailable"]
+}

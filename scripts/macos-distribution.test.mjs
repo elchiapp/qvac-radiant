@@ -41,3 +41,41 @@ test('all icon exports match the shared master artwork', () => {
     assert.equal(png[25], colorType, file + ': transparent Mac / opaque mobile')
   }
 })
+
+test('QVAC Radiant display identity keeps all existing bundle identifiers', () => {
+  const property = (file, name) => execFileSync('/usr/libexec/PlistBuddy', ['-c', `Print :${name}`,
+    new URL('../' + file, import.meta.url).pathname], { encoding: 'utf8' }).trim()
+  for (const [file, bundleID] of [
+    ['Packaging/Info.plist', 'com.elchiapp.dropsift'],
+    ['Sources/dropsift/Info.plist', 'com.elchiapp.dropsift'],
+  ]) {
+    assert.equal(property(file, 'CFBundleName'), 'QVAC Radiant')
+    assert.equal(property(file, 'CFBundleIdentifier'), bundleID)
+  }
+  for (const file of ['Mobile/iOS/Info.plist', 'Mobile/Watch/Info.plist']) {
+    assert.equal(property(file, 'CFBundleDisplayName'), 'QVAC Radiant')
+  }
+  const config = fs.readFileSync(new URL('../Sources/dropsift/Config.swift', import.meta.url), 'utf8')
+  assert.match(config, /appendingPathComponent\("DropSift", isDirectory: true\)/)
+  assert.match(config, /\.config\/dropsift\/config\.json/)
+  assert.match(config, /Library\/Caches\/Dropsift\/Models/)
+  assert.equal(config.includes('appendingPathComponent("QVAC Radiant"'), false)
+  for (const script of ['package-macos.sh', 'notarize-macos.sh']) {
+    const text = fs.readFileSync(new URL('./' + script, import.meta.url), 'utf8')
+    assert.match(text, /Print :CFBundleName/)
+    assert.equal(text.includes('$DIST_DIR/DropSift.app.zip'), false)
+  }
+})
+
+test('iPhone and Watch accents use the same adaptive jade values', () => {
+  for (const file of ['MobileAssets', 'WatchAssets']) {
+    const data = JSON.parse(fs.readFileSync(new URL(`../Mobile/Assets/${file}.xcassets/AccentColor.colorset/Contents.json`, import.meta.url)))
+    assert.equal(data.colors.length, 2)
+    for (const [entry, hex] of [[data.colors[0], '16746B'], [data.colors[1], '77C4B6']]) {
+      for (const [index, channel] of ['red', 'green', 'blue'].entries()) {
+        assert.ok(Math.abs(Number(entry.color.components[channel]) - parseInt(hex.slice(index * 2, index * 2 + 2), 16) / 255) < 0.001)
+      }
+    }
+    assert.deepEqual(data.colors[1].appearances, [{ appearance: 'luminosity', value: 'dark' }])
+  }
+})

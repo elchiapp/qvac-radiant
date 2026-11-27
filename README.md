@@ -1,4 +1,10 @@
-# DropSift
+# QVAC Radiant
+
+Formerly DropSift. The app display name and palette changed; bundle identifiers,
+preferences, cache paths, and the existing `iCloud Drive/DropSift` library remain
+unchanged. Do not create a replacement library or rename the existing folder.
+The interface uses muted jade accents, neutral surfaces, and native Light/Dark
+appearance. Red remains reserved for active recording and errors.
 
 A private, local-first memory workspace for macOS. DropSift captures notes,
 documents, images, existing audio, microphone audio, and system audio in one
@@ -15,10 +21,10 @@ Build a double-clickable development app and disk image:
 
 ```sh
 scripts/package-macos.sh
-open dist/DropSift.dmg
+open 'dist/QVAC Radiant.dmg'
 ```
 
-The generated artifacts are `dist/DropSift.app.zip` and `dist/DropSift.dmg`. By
+The generated artifacts are `dist/QVAC Radiant.app.zip` and `dist/QVAC Radiant.dmg`. By
 default, the app is ad-hoc signed for local use. It is **not share-ready**.
 Apple Development signing is not a replacement for Developer ID notarization.
 
@@ -50,7 +56,7 @@ downloaded model weights, credentials, or user settings are included.
 The packager applies two narrow, documented resource-location compatibility
 edits to the pinned Swift dependencies. It preserves their existing checkout
 flags and other changes. Resource bundles ship in `Contents/Resources`, not
-the app root. `DropSift.app/Contents/MacOS/dropsift doctor --package-resources`
+the app root. `QVAC Radiant.app/Contents/MacOS/dropsift doctor --package-resources`
 checks the real fallback-tokenizer and speech-table loaders without reading
 the user's library or requesting recording permissions.
 
@@ -103,12 +109,28 @@ TestFlight/archive instructions.
 
 ## How to use
 
+The Mac opens a responsive setup screen before reading saved library content. Initial
+recordings, transcripts, notes, conversations, tasks, and file-monitor metadata
+load on a background actor. Selected-model preparation starts at the same time.
+Settings remains available while iCloud hydrates files and models prepare.
+Capture, imports, navigation, Ask, menu recording and global dictation remain
+locked until the library and every selected model pass local verification.
+The initial default is Qwen3.5 2B. Recommendations never start a download.
+An explicit model/backend choice provisions exactly that graph: language,
+speech, enabled speaker detection, and QVAC Latin/CRAFT OCR when QVAC is active.
+Preflight unloads models after checking them; it does not pin every model in GPU
+memory. Complete cached configurations work offline. Pause keeps partial files.
+Retry resumes the same selection. Runtime loaders are local-only; a missing or
+unavailable selected model returns to setup, never silently changes backend,
+and never downloads an alternative. Existing recordings remain untouched.
+Content actions wait for the first snapshot so temporary empty collections cannot overwrite saved data.
+Folder-access failures show **Retry loading** instead of an empty ready library.
+
 Appearance follows the system by default. On Mac, open **Settings → Appearance**
 to choose System, Light, or Dark. On iPhone, use **Organize → Appearance**.
 The choice stays local to each app and does not change OS appearance. Watch
 keeps its native dark interface. All three apps use the same QVAC-inspired
-strong-brain icon: a sculpted teal Q with a brain-shaped opening and a flexing
-glass arm on obsidian.
+second-brain icon: a satin jade Q with a brain-shaped opening on matte obsidian.
 
 Icon exports are checked against `Packaging/DropsiftIconMaster.png`. The master
 was created with the built-in image-generation tool; its exact brief is saved
@@ -116,16 +138,55 @@ in `Packaging/DropsiftIcon.prompt.txt`. To regenerate the 1024px exports, run
 `node scripts/render-app-icons.mjs /absolute/local/compiler-cache-directory`.
 The build-only exporter preserves Mac transparency and removes mobile alpha.
 
-1. Open `DropSift.app` on **Capture**. The uncluttered capture canvas provides
+### Global dictation (Mac)
+
+- Keep the app running. Tap the same **Command key twice** to start dictation from any app. Double-tap again to stop.
+- Use the menu-bar microphone controls without opening the main window.
+- Open **Settings → Global dictation & shortcuts** to change the key combination,
+  choose **Hold to talk**, or assign the **Double-tap Command** gesture.
+- **Open app** defaults to **Control–Shift–Space**. The double-Command dictation
+  gesture needs macOS Accessibility access. Enable it from Settings.
+  Standard key combinations do not need this access. The app does not save keys.
+- A non-activating floating indicator shows recording, saving, and transcription
+  status. Your current app keeps keyboard focus.
+- Settings offers independent **Save to Timeline**, **Insert into original text
+  field**, and **Copy to clipboard** destinations. Timeline and clipboard are
+  enabled by default. Insertion is opt-in and requires Accessibility access.
+  It does not overwrite selected text, change app focus, or insert into a field
+  whose text or selection changed while processing. Unsupported fields retain
+  the transcript for manual copying.
+- Dictation saves microphone audio before transcription. Timeline output uses
+  the existing recording library and local title, summary, and insights queue.
+  Without Timeline output, a local recovery outbox retains audio until all
+  selected outputs succeed. After Stop, the selected Native/QVAC backend
+  transcribes it. Required models are prepared before capture; loading them
+  into memory can still take time.
+- Meeting recording and dictation are separate. Stopping dictation does not stop
+  a meeting. You can start another dictation while earlier speech is transcribed.
+  Only the newest dictation can replace the clipboard. **Copy last dictation
+  transcript** remains available in the menu bar.
+- Failed or empty transcription never erases audio or clears the clipboard.
+  Retry transcription from the saved Timeline item or dictation recovery controls.
+  Unfinished saved Timeline dictations
+  recover through the normal pending queue after launch, without copying old
+  text to the clipboard. Explicit dictation works even if automatic meeting
+  transcription is disabled in the config.
+
+Global keyboard observation is a Mac feature, not an iPhone/Watch background
+keyboard service. Mobile apps can open the saved dictation through the shared
+Timeline. Real-device shortcut, microphone, and concurrent meeting capture
+checks remain separate from synthetic logic tests.
+
+1. Open `QVAC Radiant.app` on **Capture**. The uncluttered capture canvas provides
    five actions: **Add note**, **Add doc**, **Add image**, **Add recording**,
    and **Record**. Files can also be dropped directly onto the canvas.
 2. Use **Timeline** to browse everything by date. Its multi-select filter can
    show any combination of notes, documents, images, and recordings. Each type
    has its own preview, and every imported item can carry additional notes.
 3. Open **Ask DropSift** to start a conversation across the full knowledge
-   base. DropSift starts with the compact Qwen3.5 2B model and offers a stronger
-   model when the detected hardware can run one safely. On the first question,
-   DropSift downloads the selected model; subsequent inference is offline.
+   base. QVAC Radiant starts with Qwen3.5 2B and verifies its files during
+   startup setup. Larger recommendations download only after explicit selection.
+   Questions load the verified selected model locally without downloading it.
    Numbered source cards beneath an answer open the cited transcript timestamp,
    PDF page, or knowledge item.
 
@@ -233,8 +294,8 @@ with the detailed stage on hover. Completion and failure use native DropSift
 notifications; a successful manual run reports **Transcript regenerated** with
 the recording title.
 
-The engine sits behind a small protocol; a Whisper engine (WhisperKit
-large-v3-turbo) is planned as the fallback / re-transcription option.
+The engine sits behind a small protocol. Runtime never chooses an alternative
+model or backend. Explicit backend changes re-run selected-model setup.
 
 ## Speaker diarization
 
@@ -243,10 +304,10 @@ Pyannote/WeSpeaker/VBx pipeline. It determines speaker count automatically and
 aligns its voice turns with Parakeet's timed transcript segments. The
 microphone track always remains `You`; only remote/system audio is clustered.
 
-Diarization is enabled by default and downloads its Core ML models once on
-first use. If model preparation or diarization fails, transcription still
-finishes with the fallback `them` label and records the failure in
-`transcribe.log`.
+Diarization is enabled by default. Its selected speaker models are verified
+during setup, before capture. Failure preserves the audio and current transcript,
+returns to setup for that selection, and records the error in `transcribe.log`.
+Disable speaker detection explicitly in Settings if you do not want its models.
 
 ## Local AI backends
 
@@ -301,7 +362,7 @@ inside DropSift's local cache, separate from other QVAC applications.
 The backend selected when a transcription job starts stays attached to that
 job, while new chat and ingestion work switches immediately. This makes it safe
 to change providers while the background queue is finishing an earlier item.
-Models for each backend use separate caches and download on first use.
+Models for each backend use separate caches and prepare during selected-model setup.
 
 ### Reference-backed ASR benchmark
 
@@ -344,8 +405,10 @@ For every model, DropSift:
   model's native 262K tokens;
 - shows download progress, in-memory loading, failures, and the active model;
 - downloads Apple-native weights into `~/Library/Caches/Dropsift/Models` and
-  QVAC weights into `~/Library/Caches/Dropsift/QVAC/Models` only after the user
-  selects the model or asks the first question.
+  QVAC weights into `~/Library/Caches/Dropsift/QVAC/Models` at startup for the
+  active selection, or after an explicit model/backend choice. Existing legacy
+  cache paths remain supported. Questions and background processing never fetch
+  another model.
 
 There is no LM Studio, llama server, localhost API, Python runtime, terminal
 command, or separate application for either backend.

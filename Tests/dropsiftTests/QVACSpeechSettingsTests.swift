@@ -23,7 +23,8 @@ import Testing
 
 @Test func unsupportedTranscribePsyCoreMLIsNotPersistedAsAWorkingNPUPath() {
     let settings = QVACSpeechSettings(route: .fabricDirect, model: .transcribepsy, acceleration: .coreml)
-    #expect(settings.validated.acceleration == .metal)
+    #expect(settings.validated.acceleration == .coreml)
+    #expect(settings.validationError != nil)
 }
 
 @Test func qvacSpeechParametersIdentifyTheActualRouteAndModel() throws {

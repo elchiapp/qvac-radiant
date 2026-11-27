@@ -1079,7 +1079,7 @@ func pausedModelDownloadsStayPausedAcrossServiceRestarts() {
         )
     )
     #expect(
-        !ModelDownloadResumePolicy.shouldPrepare(
+        ModelDownloadResumePolicy.shouldPrepare(
             backend: .native,
             resumedTranscription: false,
             isCached: false,
@@ -1193,7 +1193,7 @@ func modelRecommendationDescribesAndKeepsTheSelectedModel() {
             selectedModelName: "Qwen3.5 4B",
             recommendedModelName: "Qwen3.8 27B"
         )
-            == "DropSift is currently using Qwen3.5 4B. Based on this Mac, the recommended option is Qwen3.8 27B."
+            == "QVAC Radiant is currently using Qwen3.5 4B. Based on this Mac, the recommended option is Qwen3.8 27B."
     )
     #expect(
         ModelRecommendationCopy.keepButtonTitle(
@@ -1336,7 +1336,7 @@ func legacyChatThreadsDecodeWithAutomaticTitles() throws {
 
 @Test
 @MainActor
-func conversationTitleChangesPersistImmediately() throws {
+func conversationTitleChangesPersistImmediately() async throws {
     let base = FileManager.default.temporaryDirectory
         .appendingPathComponent(UUID().uuidString, isDirectory: true)
     let recordings = base.appendingPathComponent("Recordings", isDirectory: true)
@@ -1346,7 +1346,14 @@ func conversationTitleChangesPersistImmediately() throws {
         withIntermediateDirectories: true
     )
 
-    let model = AppModel(root: recordings)
+    let readiness = ModelReadiness(provider: SyntheticModelProvisioner())
+    let model = AppModel(root: recordings, libraryLoader: LibrarySnapshotLoader(
+        root: recordings, knowledgeRoot: base.appendingPathComponent("Items"),
+        migrateLegacyRecordings: false
+    ), readiness: readiness)
+    readiness.select(model.selectedModelSetup)
+    try await waitForReadiness { readiness.isReady }
+    await model.loadInitialLibrary()
     model.createThread()
     let threadID = try #require(model.selectedThreadID)
     model.renameThread(threadID, to: "Malta tax follow-up")
@@ -1769,7 +1776,7 @@ func chatSourceStillDecodesLegacyTranscriptSources() throws {
 
 @Test
 @MainActor
-func desktopBatchActionsUpdateAllSelectedTasksAndEntities() throws {
+func desktopBatchActionsUpdateAllSelectedTasksAndEntities() async throws {
     let base = FileManager.default.temporaryDirectory
         .appendingPathComponent(UUID().uuidString, isDirectory: true)
     let recordings = base.appendingPathComponent("Recordings", isDirectory: true)
@@ -1779,7 +1786,14 @@ func desktopBatchActionsUpdateAllSelectedTasksAndEntities() throws {
         withIntermediateDirectories: true
     )
 
-    let model = AppModel(root: recordings)
+    let readiness = ModelReadiness(provider: SyntheticModelProvisioner())
+    let model = AppModel(root: recordings, libraryLoader: LibrarySnapshotLoader(
+        root: recordings, knowledgeRoot: base.appendingPathComponent("Items"),
+        migrateLegacyRecordings: false
+    ), readiness: readiness)
+    readiness.select(model.selectedModelSetup)
+    try await waitForReadiness { readiness.isReady }
+    await model.loadInitialLibrary()
     model.createTask()
     model.createTask()
     let taskIDs = Set(model.tasks.map(\.id))
@@ -1912,14 +1926,14 @@ func transcriptNotificationsUseNativeAppStyleCopy() {
     )
     #expect(completed.title == "Transcript regenerated")
     #expect(completed.body == "Product review")
-    #expect(!completed.title.contains("DropSift —"))
+    #expect(!completed.title.contains("QVAC Radiant —"))
 
     let failed = TranscriptionNotificationCopy.failed(
         recordingTitle: "Product review",
         regenerated: true
     )
     #expect(failed.title == "Transcript regeneration failed")
-    #expect(failed.body == "Product review. Open DropSift for details.")
+    #expect(failed.body == "Product review. Open QVAC Radiant for details.")
 }
 
 @Test

@@ -165,7 +165,7 @@ extension PhoneWatchBridge: WCSessionDelegate {
                 self?.status = "Apple Watch connected"
                 self?.publishCurrentSnapshot()
             } else {
-                self?.status = "Install DropSift on your Apple Watch"
+                self?.status = "Install QVAC Radiant on your Apple Watch"
             }
         }
     }
@@ -191,7 +191,7 @@ extension PhoneWatchBridge: WCSessionDelegate {
         let reply = WatchReplyHandler(replyHandler)
         Task { @MainActor [weak self] in
             guard let self else {
-                reply(["error": "DropSift is unavailable on iPhone."])
+                reply(["error": "QVAC Radiant is unavailable on iPhone."])
                 return
             }
             switch action {
@@ -233,7 +233,7 @@ extension PhoneWatchBridge: WCSessionDelegate {
         guard let snapshot = snapshotProvider?(),
               let data = try? JSONEncoder().encode(snapshot)
         else {
-            return ["error": "The DropSift library isn’t ready yet."]
+            return ["error": "The QVAC Radiant library isn’t ready yet."]
         }
         return ["snapshot": data]
     }

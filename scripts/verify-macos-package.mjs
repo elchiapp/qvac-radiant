@@ -63,7 +63,8 @@ if (notarized) {
   }
 }
 if (!release || !notarized) warnings.push('NOT SHARE READY: Developer ID signing, notarization and Gatekeeper acceptance are required.')
-const report = { version: property('CFBundleShortVersionString'), build: property('CFBundleVersion'),
+const report = { name: property('CFBundleName'), displayName: property('CFBundleDisplayName'),
+  version: property('CFBundleShortVersionString'), build: property('CFBundleVersion'),
   bundleID: property('CFBundleIdentifier'), minimumMacOS: minimum, fileCount: allFiles.length,
   nativeFiles: code, errors, warnings, shareReady: release && notarized && errors.length === 0 }
 console.log(JSON.stringify(report, null, 2))

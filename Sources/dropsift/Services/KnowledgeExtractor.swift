@@ -10,8 +10,8 @@ enum KnowledgeExtractor {
 
         var errorDescription: String? {
             switch self {
-            case .unreadableDocument: "DropSift could not read this document."
-            case .unreadableImage: "DropSift could not read this image."
+            case .unreadableDocument: "QVAC Radiant could not read this document."
+            case .unreadableImage: "QVAC Radiant could not read this image."
             }
         }
     }

@@ -3,7 +3,10 @@ import { fileURLToPath } from 'node:url'
 import { command, nativeFiles, signingArguments } from './macos-bundle.mjs'
 
 const app = process.argv[2]
-if (!app || !path.isAbsolute(app) || !app.endsWith('/DropSift.app')) throw new Error('Pass the staged DropSift.app absolute path')
+if (!app || !path.isAbsolute(app) || !app.endsWith('.app')) throw new Error('Pass the staged app bundle absolute path')
+if (command('/usr/libexec/PlistBuddy', ['-c', 'Print :CFBundleIdentifier', path.join(app, 'Contents/Info.plist')]).trim() !== 'com.elchiapp.dropsift') {
+  throw new Error('Refusing to sign an unrelated application bundle')
+}
 const project = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const identity = process.env.SIGN_IDENTITY || '-'
 const release = process.env.DROPSIFT_RELEASE === '1'

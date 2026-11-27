@@ -12,7 +12,7 @@ struct WatchRootView: View {
                     Section {
                         Label(error, systemImage: "exclamationmark.icloud")
                             .font(.caption2)
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(AppPalette.warning)
                     }
                 }
 
@@ -29,7 +29,7 @@ struct WatchRootView: View {
                             icon: recorder.isRecording
                                 ? "stop.circle.fill"
                                 : "mic.circle.fill",
-                            color: recorder.isRecording ? .red : .indigo
+                            color: recorder.isRecording ? .red : AppPalette.accent
                         )
                     }
                 }
@@ -42,19 +42,19 @@ struct WatchRootView: View {
                             "Timeline",
                             detail: "\(bridge.snapshot.items.count) recent items",
                             icon: "clock.arrow.circlepath",
-                            color: .blue
+                            color: AppPalette.accent
                         )
                     }
                     NavigationLink {
                         WatchAskView(bridge: bridge)
                     } label: {
                         homeRow(
-                            "Ask DropSift",
+                            "Ask QVAC Radiant",
                             detail: bridge.isPhoneReachable
                                 ? "iPhone ready"
                                 : "Open iPhone to ask",
                             icon: "sparkles",
-                            color: .purple
+                            color: AppPalette.accent
                         )
                     }
                 }
@@ -67,7 +67,7 @@ struct WatchRootView: View {
                             "Tasks",
                             detail: "\(bridge.snapshot.tasks.filter { !$0.isCompleted }.count) open",
                             icon: "checklist",
-                            color: .green
+                            color: AppPalette.secondaryAccent
                         )
                     }
                     NavigationLink {
@@ -77,7 +77,7 @@ struct WatchRootView: View {
                             "People & more",
                             detail: "\(bridge.snapshot.entities.count) saved",
                             icon: "square.grid.2x2",
-                            color: .orange
+                            color: AppPalette.secondaryAccent
                         )
                     }
                 }
@@ -100,7 +100,7 @@ struct WatchRootView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .navigationTitle("DropSift")
+            .navigationTitle(AppBrand.shortName)
         }
         .onAppear { bridge.refreshLibrary() }
     }
@@ -140,7 +140,7 @@ private struct WatchTimelineView: View {
     var body: some View {
         List {
             if bridge.snapshot.items.isEmpty {
-                Text("Open DropSift on iPhone to sync your timeline.")
+                Text("Open QVAC Radiant on iPhone to sync your timeline.")
                     .foregroundStyle(.secondary)
             } else {
                 ForEach(bridge.snapshot.items) { item in
@@ -229,7 +229,7 @@ private struct WatchTasksView: View {
                                     ? "checkmark.circle.fill"
                                     : "circle"
                             )
-                            .foregroundStyle(task.isCompleted ? .green : .secondary)
+                            .foregroundStyle(task.isCompleted ? AppPalette.success : Color.secondary)
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(task.title)
                                     .strikethrough(task.isCompleted)
@@ -313,6 +313,7 @@ private struct WatchAskView: View {
                     }
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(AppPalette.action)
                 .disabled(
                     question.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
                         || bridge.isAsking

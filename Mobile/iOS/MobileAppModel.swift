@@ -101,7 +101,7 @@ final class MobileAppModel: ObservableObject {
             answer: { [weak self] question in
                 guard let self else {
                     return WatchCompanionAnswer(
-                        text: "DropSift is unavailable on iPhone.",
+                        text: "QVAC Radiant is unavailable on iPhone.",
                         sources: []
                     )
                 }

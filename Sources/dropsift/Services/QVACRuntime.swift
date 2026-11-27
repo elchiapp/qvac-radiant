@@ -21,6 +21,7 @@ struct QVACBridgeParams: Codable, Sendable {
     var speechModel: String?
     var speechAcceleration: String?
     var responseFormat: String?
+    var allowDownloads: Bool?
 
     init(
         modelSize: String? = nil,
@@ -36,7 +37,8 @@ struct QVACBridgeParams: Codable, Sendable {
         responseFormat: String? = nil,
         speechRoute: String? = nil,
         speechModel: String? = nil,
-        speechAcceleration: String? = nil
+        speechAcceleration: String? = nil,
+        allowDownloads: Bool? = nil
     ) {
         self.modelSize = modelSize
         self.modelID = modelID
@@ -52,6 +54,7 @@ struct QVACBridgeParams: Codable, Sendable {
         self.speechRoute = speechRoute
         self.speechModel = speechModel
         self.speechAcceleration = speechAcceleration
+        self.allowDownloads = allowDownloads
     }
 }
 
@@ -133,7 +136,7 @@ actor QVACRuntime {
         var errorDescription: String? {
             switch self {
             case .bridgeUnavailable:
-                "The packaged QVAC runtime is missing. Reinstall this build of DropSift."
+                "The packaged QVAC runtime is missing. Reinstall this build of QVAC Radiant."
             case .bridgeExited(let status):
                 "The QVAC engine stopped unexpectedly (status "
                     + String(status) + ")."
@@ -142,7 +145,7 @@ actor QVACRuntime {
             case .requestFailed(let message):
                 message
             case .requestTimedOut(let operation):
-                "QVAC \(operation) stopped responding. DropSift will restart it and retry."
+                "QVAC \(operation) stopped responding. QVAC Radiant will restart it and retry."
             }
         }
     }
@@ -317,6 +320,7 @@ actor QVACRuntime {
         task.currentDirectoryURL = layout.root
         var environment = ProcessInfo.processInfo.environment
         environment["QVAC_CONFIG_PATH"] = configURL.path
+        environment["DROPSIFT_QVAC_MODEL_ROOT"] = configURL.deletingLastPathComponent().appendingPathComponent("Models").path
         // Keep SDK registry identity/locks separate from other QVAC applications.
         // Both SDK generations honor SNAP_USER_COMMON as their data-home override.
         environment["SNAP_USER_COMMON"] = configURL.deletingLastPathComponent()

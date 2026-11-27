@@ -1,3 +1,4 @@
+import DropsiftShared
 import SwiftUI
 
 @main
@@ -8,6 +9,7 @@ struct DropsiftWatchApp: App {
     var body: some Scene {
         WindowGroup {
             WatchRootView(recorder: recorder, bridge: bridge)
+                .tint(AppPalette.accent)
         }
     }
 }

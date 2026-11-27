@@ -31,6 +31,7 @@ final class MicRecorder: @unchecked Sendable {
     private var file: AVAudioFile?
     private var url: URL?
     private let onLevel: @Sendable (Float) -> Void
+    private let voiceProcessingOverride: Bool?
     private var lastLevelEmissionNanos: UInt64 = 0
     private(set) var isRecording = false
     /// Wall-clock time of the first captured buffer — the track's true start,
@@ -43,7 +44,8 @@ final class MicRecorder: @unchecked Sendable {
     private var livenessPeak: Float = 0
     private var livenessSettled = false
 
-    init(onLevel: @escaping @Sendable (Float) -> Void = { _ in }) {
+    init(voiceProcessing: Bool? = nil, onLevel: @escaping @Sendable (Float) -> Void = { _ in }) {
+        self.voiceProcessingOverride = voiceProcessing
         self.onLevel = onLevel
     }
 
@@ -52,7 +54,7 @@ final class MicRecorder: @unchecked Sendable {
     func start(writingTo url: URL) throws {
         guard !isRecording else { return }
         self.url = url
-        try attach(voiceProcessing: Config.micVoiceProcessing())
+        try attach(voiceProcessing: voiceProcessingOverride ?? Config.micVoiceProcessing())
         isRecording = true
     }
 

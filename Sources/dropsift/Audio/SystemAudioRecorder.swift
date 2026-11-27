@@ -52,7 +52,7 @@ final class SystemAudioRecorder: @unchecked Sendable {
         guard !isRecording else { return }
 
         let description = CATapDescription(stereoGlobalTapButExcludeProcesses: [])
-        description.name = "DropSift system tap"
+        description.name = "QVAC Radiant system tap"
         description.isPrivate = true
         description.muteBehavior = .unmuted
 

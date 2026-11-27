@@ -9,13 +9,10 @@ enum ModelDownloadResumePolicy {
         selectedModelID: String,
         isPaused: Bool
     ) -> Bool {
-        guard !isPaused else { return false }
-        switch backend {
-        case .native:
-            return isCached || pendingModelID == selectedModelID
-        case .qvac:
-            return !resumedTranscription
-        }
+        // The selected graph must be complete before either foreground use or
+        // a transcription backlog runs. A missing default model is not a
+        // reason to defer provisioning until the first question/recording.
+        !isPaused && !selectedModelID.isEmpty
     }
 }
 

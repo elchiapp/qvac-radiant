@@ -203,8 +203,8 @@ struct MobileTimelineView: View {
 
     private var syncIndicatorColor: Color {
         switch model.librarySyncState {
-        case .synced: .green
-        case .disconnected, .failed: .orange
+        case .synced: AppPalette.success
+        case .disconnected, .failed: AppPalette.warning
         case .syncing, .local: .secondary
         }
     }
@@ -215,17 +215,18 @@ struct MobileTimelineView: View {
         case .disconnected:
             HStack(spacing: 10) {
                 Image(systemName: "icloud.slash")
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(AppPalette.warning)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Not connected to iCloud")
                         .font(.subheadline.weight(.semibold))
-                    Text("Choose your DropSift folder to load the shared timeline.")
+                    Text("Choose your existing DropSift folder to load the shared timeline.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
                 Button("Connect") { showingLibraryPicker = true }
                     .buttonStyle(.borderedProminent)
+                    .tint(AppPalette.action)
                     .controlSize(.small)
             }
             .padding(12)
@@ -239,11 +240,11 @@ struct MobileTimelineView: View {
                 Spacer()
             }
             .padding(12)
-            .background(.blue.opacity(0.08))
+            .background(AppPalette.accent.opacity(0.06))
         case .failed(let message):
             HStack(spacing: 10) {
                 Image(systemName: "exclamationmark.icloud")
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(AppPalette.warning)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Couldn’t sync the library")
                         .font(.subheadline.weight(.semibold))
@@ -275,6 +276,7 @@ struct MobileTimelineView: View {
                     showingLibraryPicker = true
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(AppPalette.action)
             } else {
                 Button("Check again") { model.reload() }
                     .buttonStyle(.bordered)
@@ -300,12 +302,12 @@ struct MobileTimelineView: View {
 
     private var emptyTimelineDescription: String {
         if !model.locator.isConnectedToSharedFolder {
-            return "Choose the DropSift folder in iCloud Drive to see the same timeline as your Mac."
+            return "Choose the existing DropSift folder in iCloud Drive to see the same timeline as your Mac."
         }
         if !model.timeline.isEmpty {
             return "No timeline items match the current search and filters."
         }
-        return "iCloud Drive is connected and up to date, but this folder does not contain any DropSift items yet."
+        return "iCloud Drive is connected and up to date, but this folder does not contain any QVAC Radiant items yet."
     }
 
     private var isEditing: Bool {
@@ -421,10 +423,8 @@ private struct MobileTimelineRow: View {
 
     private var color: Color {
         switch item.kind {
-        case .recording: .red
-        case .note: .yellow
-        case .document: .blue
-        case .image: .purple
+        case .recording, .document: AppPalette.accent
+        case .note, .image: AppPalette.secondaryAccent
         }
     }
 }
@@ -468,7 +468,7 @@ private struct MobileItemDetail: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This removes the item from the shared DropSift library.")
+            Text("This removes the item from the shared QVAC Radiant library.")
         }
     }
 }
@@ -505,7 +505,7 @@ private struct MobileKnowledgeDetail: View {
                 if let copyConfirmation {
                     Label("\(copyConfirmation) copied", systemImage: "checkmark.circle.fill")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.green)
+                        .foregroundStyle(AppPalette.success)
                 }
 
                 if !item.generatedDescription.isEmpty {
@@ -575,6 +575,7 @@ private struct MobileKnowledgeDetail: View {
                     )
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(AppPalette.action)
                 .frame(maxWidth: .infinity, alignment: .trailing)
             }
             .padding()
@@ -817,7 +818,7 @@ private struct MobileRecordingDetail: View {
                                 systemImage: "checkmark.circle.fill"
                             )
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(.green)
+                            .foregroundStyle(AppPalette.success)
                         }
                     }
 
@@ -900,7 +901,7 @@ private struct MobileRecordingDetail: View {
                                 .padding(8)
                                 .background(
                                     isSelectedSource(segment.startMs)
-                                        ? Color.indigo.opacity(0.12)
+                                        ? AppPalette.accent.opacity(0.10)
                                         : Color.clear,
                                     in: RoundedRectangle(cornerRadius: 10)
                                 )
@@ -981,6 +982,7 @@ private struct MobileRecordingDetail: View {
                 )
             }
             .buttonStyle(.borderedProminent)
+            .tint(AppPalette.action)
 
             Button {
                 playback.stop()

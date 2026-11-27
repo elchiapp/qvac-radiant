@@ -1,3 +1,4 @@
+import DropsiftShared
 import SwiftUI
 import WatchKit
 
@@ -10,7 +11,7 @@ struct WatchCaptureView: View {
             VStack(spacing: 14) {
                 Image(systemName: "line.3.horizontal.decrease.circle.fill")
                     .font(.title2)
-                    .foregroundStyle(.indigo)
+                    .foregroundStyle(AppPalette.accent)
 
                 Text(
                     recorder.isRecording
@@ -37,7 +38,7 @@ struct WatchCaptureView: View {
                 } label: {
                     ZStack {
                         Circle()
-                            .fill(recorder.isRecording ? .red : .indigo)
+                            .fill(recorder.isRecording ? .red : AppPalette.action)
                             .frame(width: 92, height: 92)
                         Image(
                             systemName: recorder.isRecording
@@ -65,7 +66,7 @@ struct WatchCaptureView: View {
                         systemImage: "arrow.up.circle"
                     )
                     .font(.caption2)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(AppPalette.warning)
                 }
 
                 Text(versionLabel)
@@ -76,7 +77,7 @@ struct WatchCaptureView: View {
             .padding(.vertical, 8)
         }
         .alert(
-            "DropSift",
+            "QVAC Radiant",
             isPresented: Binding(
                 get: { recorder.errorMessage != nil },
                 set: { if !$0 { recorder.errorMessage = nil } }

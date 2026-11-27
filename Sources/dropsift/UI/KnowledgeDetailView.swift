@@ -105,7 +105,7 @@ struct KnowledgeDetailView: View {
                                 )
                             )
                             .background(
-                                Color(nsColor: .controlBackgroundColor)
+                                AppPalette.surface
                             )
                             .shadow(color: .black.opacity(0.18), radius: 18)
                             .transition(
@@ -119,7 +119,7 @@ struct KnowledgeDetailView: View {
                     value: savedNotesPresented.wrappedValue
                 )
         }
-        .background(Color(nsColor: .textBackgroundColor))
+        .background(AppPalette.canvas)
         .onChange(of: item.title) { oldTitle, newTitle in
             if title == oldTitle { title = newTitle }
         }
@@ -205,9 +205,10 @@ struct KnowledgeDetailView: View {
                 Button {
                     model.createThread()
                 } label: {
-                    Label("Ask DropSift", systemImage: "sparkles")
+                    Label("Ask QVAC Radiant", systemImage: "sparkles")
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(AppPalette.action)
 
                 if let assetURL = item.assetURL {
                     Button {
@@ -223,7 +224,7 @@ struct KnowledgeDetailView: View {
                 if let copyConfirmation {
                     Label("\(copyConfirmation) copied", systemImage: "checkmark.circle.fill")
                         .font(.caption.weight(.semibold))
-                        .foregroundStyle(.green)
+                        .foregroundStyle(AppPalette.success)
                         .transition(.opacity)
                 }
 
@@ -254,7 +255,7 @@ struct KnowledgeDetailView: View {
             if let error = item.extractionError {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
                     .font(.caption)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(AppPalette.warning)
             }
         }
         .padding(.horizontal, 22)
@@ -367,7 +368,7 @@ struct KnowledgeDetailView: View {
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 8)
-        .background(Color(nsColor: .controlBackgroundColor).opacity(0.55))
+        .background(AppPalette.surface.opacity(0.55))
     }
 
     @ViewBuilder
@@ -684,7 +685,7 @@ struct KnowledgeDetailView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(nsColor: .controlBackgroundColor))
+        .background(AppPalette.surface)
     }
 
     @ViewBuilder

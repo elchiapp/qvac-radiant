@@ -97,16 +97,19 @@ for (const file of await filesBelow(modules)) {
     notices })
 }
 
+const ffmpegWrapper = JSON.parse(await fs.readFile(path.join(project, 'QVACBridge/node_modules/bare-ffmpeg/package.json'), 'utf8'))
+const ffmpegRecipe = await fs.readFile(path.join(project, 'QVACBridge/node_modules/bare-ffmpeg/cmake/ports/ffmpeg/port.cmake'), 'utf8')
+const ffmpegTag = ffmpegRecipe.match(/github:FFmpeg\/FFmpeg[#@](n\d+\.\d+(?:\.\d+)?)/)?.[1]
+if (!ffmpegTag) throw new Error('Review the updated FFmpeg source recipe before packaging')
 const extra = [
   ['NeMo text processing / Apache-2.0', 'nemo-NOTICE.txt', 'https://raw.githubusercontent.com/FluidInference/text-processing-rs/v0.3.1/NOTICE'],
   ['NeMo text processing / transitive static libraries', 'nemo-third-party.txt', 'https://raw.githubusercontent.com/FluidInference/text-processing-rs/v0.3.1/THIRD-PARTY-LICENSES.md'],
-  ['FFmpeg / LGPL-2.1-or-later', 'ffmpeg-LGPL-2.1.txt', 'https://raw.githubusercontent.com/FFmpeg/FFmpeg/n8.1.1/COPYING.LGPLv2.1'],
-  ['bare-ffmpeg / Apache-2.0', 'bare-ffmpeg-NOTICE.txt', 'https://raw.githubusercontent.com/holepunchto/bare-ffmpeg/v1.5.0/NOTICE'],
+  ['FFmpeg / LGPL-2.1-or-later', `ffmpeg-${ffmpegTag}-LGPL-2.1.txt`, `https://raw.githubusercontent.com/FFmpeg/FFmpeg/${ffmpegTag}/COPYING.LGPLv2.1`],
   ['libvpx', 'libvpx-LICENSE.txt', 'https://raw.githubusercontent.com/webmproject/libvpx/v1.15.0/LICENSE'],
   ['libvpx patent grant', 'libvpx-PATENTS.txt', 'https://raw.githubusercontent.com/webmproject/libvpx/v1.15.0/PATENTS'],
   ['Opus', 'opus-COPYING.txt', 'https://raw.githubusercontent.com/xiph/opus/v1.5.2/COPYING'],
   ['SVT-AV1', 'svt-av1-LICENSE.txt', 'https://gitlab.com/AOMediaCodec/SVT-AV1/-/raw/v2.3.0/LICENSE.md'],
-  ['dav1d', 'dav1d-COPYING.txt', 'https://raw.githubusercontent.com/videolan/dav1d/1.5.1/COPYING'],
+  ['dav1d 1.5.4', 'dav1d-1.5.4-COPYING.txt', 'https://raw.githubusercontent.com/videolan/dav1d/1.5.4/COPYING'],
   ['V8 embedded in Bare', 'v8-LICENSE.txt', 'https://raw.githubusercontent.com/v8/v8/14.8.178.31/LICENSE'],
   ['libuv embedded in Bare', 'libuv-LICENSE.txt', 'https://raw.githubusercontent.com/libuv/libuv/v1.52.1/LICENSE'],
 ]
@@ -121,16 +124,16 @@ await fs.mkdir(sourceDir, { recursive: true })
 await fs.copyFile(path.join(project, 'scripts/prepare-package-resources.mjs'), path.join(sourceDir, 'DropSift-resource-compatibility.mjs'))
 sections.push({component:'DropSift resource compatibility modifications',file:'DropSift-resource-compatibility.mjs',text:
   'DropSift modifies Swift Transformers Hub.swift and FluidAudio LuxTtsG2p.swift to resolve resource bundles from Contents/Resources in a signed macOS app. Original licenses are retained. The exact idempotent source-edit script is included in ThirdPartySources. No model weights or inference algorithms are changed.'})
-const archive = await cached('https://codeload.github.com/FFmpeg/FFmpeg/tar.gz/refs/tags/n8.1.1', 'FFmpeg-n8.1.1.tar.gz')
-await fs.copyFile(archive.file, path.join(sourceDir, 'FFmpeg-n8.1.1.tar.gz'))
-const wrapperArchive = path.join(sourceDir, 'bare-ffmpeg-1.5.0-source.tar.gz')
+const archive = await cached(`https://codeload.github.com/FFmpeg/FFmpeg/tar.gz/refs/tags/${ffmpegTag}`, `FFmpeg-${ffmpegTag}.tar.gz`)
+await fs.copyFile(archive.file, path.join(sourceDir, `FFmpeg-${ffmpegTag}.tar.gz`))
+const wrapperArchive = path.join(sourceDir, `bare-ffmpeg-${ffmpegWrapper.version}-source.tar.gz`)
 execFileSync('/usr/bin/tar', ['-czf', wrapperArchive, '--exclude=./prebuilds',
   '-C', path.join(project, 'QVACBridge/node_modules/bare-ffmpeg'), '.'])
 await fs.writeFile(path.join(sourceDir, 'REBUILD.txt'), `FFmpeg source and relinking information
 
-DropSift includes FFmpeg through the separately loadable bare-ffmpeg 1.5.0
+QVAC Radiant includes FFmpeg through the separately loadable bare-ffmpeg ${ffmpegWrapper.version}
 native module. The wrapper source, its CMake port recipe, and the complete
-FFmpeg n8.1.1 source are included beside this file. No modifications to these
+FFmpeg ${ffmpegTag} source are included beside this file. No modifications to these
 upstream sources were made for this package.
 
 The vendor's default BARE_FFMPEG_ENABLE_GPL option is OFF. Its port builds
@@ -157,8 +160,8 @@ opinion or a substitute for reviewing vendor build provenance.
 `)
 
 const css = 'body{font:14px/1.5 Arial,Helvetica,sans-serif;max-width:950px;margin:30px auto;padding:0 18px;color:#182332}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}details{border-top:1px solid #ddd;padding:12px 0}summary{cursor:pointer;font-weight:bold}a{color:#1260b4}'
-const heading = `<h1>DropSift — Open-source notices</h1><p>DropSift incorporates software under the licenses reproduced below. These notices do not assign a single new license to all DropSift-specific work. Model weights download separately and retain their own terms.</p><p>This software uses libraries from the FFmpeg project under the LGPLv2.1 or later. <a href="ThirdPartySources/REBUILD.txt">Source and rebuild information</a> and the full source archives are included inside this app. The wrapper is separately loadable.</p><p>${components.length} package/component records. ${missing.length} missing license declarations require review. ${declaredOnly.length} published packages declare a standard license without a standalone text; their metadata, README and a labeled SPDX template are retained. Vendor NOTICE files can name optional or build-only components that are not present in this binary. This is an engineering inventory, not legal advice or a public-release legal clearance.</p>`
-await fs.writeFile(path.join(resources, 'ThirdPartyNotices.html'), `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DropSift — Open-source notices</title><style>${css}</style>${heading}${sections.map(item => `<details><summary>${escape(item.component)} — ${escape(item.file)}</summary><pre>${escape(item.text)}</pre></details>`).join('')}</html>`)
+const heading = `<h1>QVAC Radiant — Open-source notices</h1><p>QVAC Radiant incorporates software under the licenses reproduced below. These notices do not assign a single new license to all QVAC Radiant-specific work. Model weights download separately and retain their own terms.</p><p>This software uses libraries from the FFmpeg project under the LGPLv2.1 or later. <a href="ThirdPartySources/REBUILD.txt">Source and rebuild information</a> and the full source archives are included inside this app. The wrapper is separately loadable.</p><p>${components.length} package/component records. ${missing.length} missing license declarations require review. ${declaredOnly.length} published packages declare a standard license without a standalone text; their metadata, README and a labeled SPDX template are retained. Vendor NOTICE files can name optional or build-only components that are not present in this binary. This is an engineering inventory, not legal advice or a public-release legal clearance.</p>`
+await fs.writeFile(path.join(resources, 'ThirdPartyNotices.html'), `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>QVAC Radiant — Open-source notices</title><style>${css}</style>${heading}${sections.map(item => `<details><summary>${escape(item.component)} — ${escape(item.file)}</summary><pre>${escape(item.text)}</pre></details>`).join('')}</html>`)
 await fs.writeFile(path.join(resources, 'ThirdPartyNotices.txt'), sections.map(item => `${item.component} — ${item.file}\n${'='.repeat(72)}\n${item.text}\n`).join('\n'))
 const manifest = { components, externalSources: downloads, missingLicenseTexts: missing, declaredLicenseOnly: declaredOnly,
   sourceArchives: [archive.file, wrapperArchive].map(file => path.basename(file)),

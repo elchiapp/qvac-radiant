@@ -1,0 +1,53 @@
+{
+  "version": "1.0.68",
+  "build": "2026102101",
+  "scope": "Remote Mac implementation, public dependency audit, selected default 2B/speech provisioning, synthetic real local inference, recording-header rendering and signed Mac packaging. No private library, microphone, clipboard, account credentials, installed-app restart, or iCloud delivery.",
+  "findings": [
+    {
+      "id": "QVAC-0020",
+      "title": "Selected-model onboarding and complete local readiness",
+      "severity": "Medium",
+      "owner": "app",
+      "state": "fixed-automated; local GUI acceptance pending",
+      "area": "onboarding",
+      "contract": "Default Qwen3.5 2B and exactly the active backend's language/speech/enabled speaker/OCR requirements prepare at startup. All normal entry points remain gated until verified and bound to the workers. Settings, pause, retry and explicit selections remain available. Runtime never downloads or substitutes a model.",
+      "evidence": "ModelReadinessTests.swift; release suite; native/SDK/direct cached network-denied runtime receipts.",
+      "boundary": "Owner changed the previous documented first-use policy. No original installed 1.0.66 live GUI reproduction is claimed. No alternate catalog model was downloaded."
+    },
+    {
+      "id": "QVAC-0021",
+      "title": "Updated QVAC SDK assembly needs explicit common runtime dependencies",
+      "severity": "Critical",
+      "owner": "app",
+      "state": "fixed-real-runtime",
+      "area": "dependencies",
+      "contract": "The selected QVAC plugin assembly must boot before provisioning. Add the language-detection and audio-decoder code modules imported by inference 0.22.0, even though its peers mark them optional.",
+      "evidence": "runtime-qvac-attempt2.log and attempt3.log show deterministic missing imports. runtime-boot.test.mjs and later synthetic real SDK runs pass.",
+      "boundary": "Caught during the unshipped dependency update. This is not claimed as the cause of the owner's earlier installed-version problem."
+    },
+    {
+      "id": "QVAC-0022",
+      "title": "Recording header moves vertically across empty and populated content",
+      "severity": "Medium",
+      "owner": "app",
+      "state": "fixed-rendered; local GUI acceptance pending",
+      "area": "layout",
+      "contract": "Keep title/date/actions pinned at the top. Fill and scroll content beneath. Pending, transcribing, failed, empty and completed states, all three tabs and open/closed saved notes must retain header geometry.",
+      "evidence": "RecordingHeaderLayoutTests.swift; 60 real SwiftUI offscreen renders at 640 and 960 points; measured title inset and a test-only displaced-header negative control.",
+      "boundary": "No production app or private recording was opened. Offscreen rendering is not local M5 interactive GUI certification."
+    },
+    {
+      "id": "QVAC-0023",
+      "title": "Bare cache checksum validation must advance explicit offsets",
+      "severity": "Critical",
+      "owner": "app",
+      "state": "fixed-real-runtime",
+      "area": "models",
+      "contract": "A completed download must finish integrity validation. Bare readSync treats null position as zero, unlike Node. Use explicit advancing offsets and verify EOF under the real Bare runtime.",
+      "evidence": "Synthetic QVAC attempt4 CPU sample; Bare regression fails by timeout before the fix and passes after it. Later selected QVAC startup/transcription/inference completes with cached assets.",
+      "boundary": "Introduced and caught in the new unshipped readiness candidate. The completed selected-model download was preserved. Only the identified synthetic parent/child processes were terminated."
+    }
+  ],
+  "notTested": ["Local M5 installation and interactive first-launch permissions", "Physical microphone/system capture", "iPhone or Watch runtime/TestFlight", "Unselected model/compute alternatives", "Long-recording accuracy benchmark", "Public-distribution notarization", "Full security/privacy/legal certification"],
+  "safety": "Keep all existing bundle IDs, DropSift/legacy Quill config/library/cache identities, selected preferences, raw recordings, approved palette/icon, async library startup and 1.0.67 dictation. No 1Password, GitHub credentials, security bypass, bird/fileproviderd suspension, or private-key export."
+}

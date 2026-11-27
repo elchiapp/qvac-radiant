@@ -53,7 +53,7 @@ struct MobileAskView: View {
 
             HStack(alignment: .bottom, spacing: 10) {
                 TextField(
-                    "Ask anything in DropSift…",
+                    "Ask anything in QVAC Radiant…",
                     text: $model.chatDraft,
                     axis: .vertical
                 )
@@ -71,6 +71,7 @@ struct MobileAskView: View {
                         .frame(width: 34, height: 34)
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(AppPalette.action)
                 .buttonBorderShape(.circle)
                 .disabled(
                     model.chatDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -81,7 +82,7 @@ struct MobileAskView: View {
             .background(.bar)
         }
         .scrollDismissesKeyboard(.interactively)
-        .navigationTitle("Ask DropSift")
+        .navigationTitle("Ask QVAC Radiant")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
@@ -140,10 +141,10 @@ struct MobileAskView: View {
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: "brain.head.profile")
-                    .foregroundStyle(.indigo)
+                    .foregroundStyle(AppPalette.accent)
                     .frame(width: 28, height: 28)
                     .background(
-                        Color.indigo.opacity(0.1),
+                        AppPalette.accent.opacity(0.10),
                         in: RoundedRectangle(cornerRadius: 8)
                     )
 
@@ -182,7 +183,7 @@ struct MobileAskView: View {
                 .padding(12)
                 .background(
                     message.role == .user
-                        ? Color.indigo
+                        ? AppPalette.accent
                         : Color.secondary.opacity(0.12),
                     in: RoundedRectangle(cornerRadius: 16)
                 )

@@ -1,4 +1,5 @@
 import AppKit
+import DropsiftShared
 import SwiftUI
 
 struct TimelineView: View {
@@ -17,7 +18,7 @@ struct TimelineView: View {
                 .layoutPriority(1)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(nsColor: .textBackgroundColor))
+        .background(AppPalette.canvas)
         .onChange(of: model.filteredTimelineItems.map(\.id)) { _, visibleIDs in
             selection.formIntersection(Set(visibleIDs))
         }
@@ -43,6 +44,7 @@ struct TimelineView: View {
                         endSelecting()
                     }
                     .buttonStyle(.borderedProminent)
+                    .tint(AppPalette.action)
                 } else {
                     filterMenu
                     Button {
@@ -318,7 +320,7 @@ struct TimelineView: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
         .background(
-            Color(nsColor: .controlBackgroundColor),
+            AppPalette.surface,
             in: RoundedRectangle(cornerRadius: 9)
         )
         .overlay {
@@ -416,7 +418,7 @@ private struct TimelineRow: View {
                     if let status {
                         Text(status)
                             .font(.caption2.weight(.semibold))
-                            .foregroundStyle(status == "Recording" ? .red : .orange)
+                            .foregroundStyle(status == "Recording" ? .red : AppPalette.warning)
                     }
                     Text(item.date, style: .date)
                         .font(.caption2)
@@ -432,17 +434,15 @@ private struct TimelineRow: View {
         .padding(.vertical, 7)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            isSelected ? Color.accentColor.opacity(0.18) : Color.clear,
+            isSelected ? AppPalette.accent.opacity(0.10) : Color.clear,
             in: RoundedRectangle(cornerRadius: 8)
         )
     }
 
     private var color: Color {
         switch item.kind {
-        case .recording: .red
-        case .note: .yellow
-        case .document: .blue
-        case .image: .purple
+        case .recording, .document: AppPalette.accent
+        case .note, .image: AppPalette.secondaryAccent
         }
     }
 }

@@ -1,13 +1,21 @@
-Tool: built-in imagegen. Approved raster master, not a vector drawing.
-Edit target: concept B, the QVAC Q with a brain-shaped inner opening.
-Final selection: B plus a QVAC-style flexing arm, approved by the user.
-The approved pixels are copied unchanged into DropsiftIconMaster.png.
+Tool: built-in imagegen. Edit of the approved raster master, not a vector drawing.
+Date: 2026-10-21. Request: remove the arm, retain the brain, reduce glassiness.
 
-Use case: precise-object-edit / stylized-concept.
-Edit the attached approved B app icon. Add one flexing biceps arm to convey a playful "strong brain" idea, inspired by the familiar 💪 pose but rendered in the icon's own QVAC visual style.
+Use case: precise-object-edit.
+Asset: QVAC Radiant macOS/iOS/watchOS app icon.
+Input image 1: previous approved Q-and-brain-with-arm master, edit target.
 
-Preserve B's existing QVAC Q geometry, its exact brain-shaped negative-space opening, translucent turquoise/teal glass-ceramic material, polished bevels, jade shaded edges, lighting, dark obsidian rounded-square tile, framing and transparent space outside the tile. Do not redesign the Q or brain opening.
+Remove the entire flexing arm and fist. Keep the distinctive wide QVAC Q with
+its clearly brain-shaped negative-space opening and readable diagonal Q tail.
+Recenter the brain-Q emblem on the same obsidian rounded square tile with
+comfortable balanced padding. Change shiny transparent glass to subtle opaque
+satin jade/teal ceramic, less saturated and less luminous. Preserve restrained
+3D depth and rounded bevels. Greatly reduce bright specular reflections, glowing
+outlines, transparency and refraction. Use soft studio highlights and quiet
+shadows. Refine the tile to matte dark charcoal/obsidian with a subtle edge bevel.
+Keep the exact brain-opening concept and overall Q geometry readable at small
+sizes. No limbs, face, text, extra symbols, props, labels or mockup. One coherent
+square icon. Actual transparency only outside the opaque rounded tile.
 
-Add a compact sculpted arm emerging naturally from the outer right side of the Q, bending upward into the space above its right shoulder. The pose must clearly read as a flexed biceps: rounded muscular upper-arm bulge, bent elbow, raised forearm and a small clenched fist. Give it the same thick translucent mint/teal glass, bevels, depth, reflections and soft contact shadows as the Q. It should feel like a unified premium 3D emblem or very restrained mascot, with a light humorous touch, not a pasted emoji or human skin. Keep the arm secondary in scale, about one quarter of the emblem's visual mass, so the Q and brain opening stay dominant. Keep the brain cutout completely unobscured. Preserve a readable Q tail.
-
-One arm only. No face, eyes, legs, body, text, emoji typography, labels, badges, glow explosion, extra props, alternate options, or presentation mockup. Keep all parts inside the tile with comfortable padding. Output one coherent finished square app-icon preview. Actual transparency outside the opaque tile.
+The generated pixels are copied unchanged into DropsiftIconMaster.png.
+scripts/render-app-icons.mjs exports platform sizes and alpha requirements.

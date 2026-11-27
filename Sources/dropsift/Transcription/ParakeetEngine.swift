@@ -27,29 +27,33 @@ actor ParakeetEngine: TranscriptionEngine {
 
     private let onPreparationProgress: (@Sendable (Double, String) -> Void)?
     private let computeUnits: MLComputeUnits?
+    private let allowsDownloads: Bool
     private var manager: AsrManager?
+    private var inventory: LocalModelInventory?
 
     init(
         computeUnits: MLComputeUnits? = nil,
+        allowsDownloads: Bool = false,
         onPreparationProgress: (@Sendable (Double, String) -> Void)? = nil
     ) {
         self.computeUnits = computeUnits
+        self.allowsDownloads = allowsDownloads
         self.onPreparationProgress = onPreparationProgress
     }
 
     func prepare() async throws {
-        guard manager == nil else { return }
+        if manager != nil {
+            guard inventory?.isCurrent == true else { throw ModelReadinessError.missingLocalModel(model) }
+            return
+        }
         onPreparationProgress?(0, "Preparing multilingual speech model")
         let configuration = computeUnits.map { units in
             let value = MLModelConfiguration()
             value.computeUnits = units
             return value
         }
-        let models = try await AsrModels.downloadAndLoad(
-            configuration: configuration,
-            version: .v3,
-            encoderComputeUnits: computeUnits,
-            progressHandler: { [onPreparationProgress] progress in
+        if allowsDownloads {
+            _ = try await AsrModels.download(version: .v3, progressHandler: { [onPreparationProgress] progress in
                 let detail: String
                 switch progress.phase {
                 case .listing:
@@ -60,8 +64,17 @@ actor ParakeetEngine: TranscriptionEngine {
                     detail = "Compiling speech model for this Mac"
                 }
                 onPreparationProgress?(progress.fractionCompleted, detail)
-            }
-        )
+            })
+        }
+        let directory = AsrModels.defaultCacheDirectory(for: .v3)
+        guard AsrModels.modelsExist(at: directory, version: .v3) else {
+            throw ModelReadinessError.missingLocalModel(model)
+        }
+        let models: AsrModels
+        do {
+            models = try AsrModels.loadLocal(from: directory, version: .v3,
+                configuration: configuration, encoderComputeUnits: computeUnits)
+        } catch { throw ModelReadinessError.verificationFailed(model) }
         // FluidAudio recommends disabling mel-context for multilingual v3
         // long-form audio to avoid language drift at chunk boundaries.
         let manager = AsrManager(config: ASRConfig(
@@ -70,10 +83,12 @@ actor ParakeetEngine: TranscriptionEngine {
         ))
         try await manager.loadModels(models)
         self.manager = manager
+        inventory = try LocalModelInventory(directory: directory)
         onPreparationProgress?(1, "Multilingual speech model ready")
     }
 
     func transcribe(_ audio: URL) async throws -> [TranscriptSegment] {
+        guard inventory?.isCurrent == true else { throw ModelReadinessError.missingLocalModel(model) }
         guard let manager else { throw EngineError.notPrepared }
 
         // A track with no frames (recorder died before its first buffer)

@@ -13,13 +13,17 @@ struct DropsiftRootView: View {
             let compactNavigation = DesktopLayoutPolicy.usesCompactNavigation(
                 width: geometry.size.width
             )
-            HStack(spacing: 0) {
+            if !model.canUseWorkspace {
+                ModelSetupView(model: model, readiness: model.modelReadiness)
+            } else {
+              HStack(spacing: 0) {
                 sidebar(compact: compactNavigation)
                     .frame(width: compactNavigation ? 72 : 190)
-                    .background(Color(nsColor: .controlBackgroundColor))
+                    .background(AppPalette.sidebar)
                 Divider()
                 detail
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
             }
         }
         .frame(minWidth: minimumWindowWidth, minHeight: 680)
@@ -79,7 +83,7 @@ struct DropsiftRootView: View {
             ModelRecommendationView(model: model)
         }
         .alert(
-            "DropSift",
+            "QVAC Radiant",
             isPresented: Binding(
                 get: { model.appError != nil },
                 set: { if !$0 { model.appError = nil } }
@@ -114,8 +118,9 @@ struct DropsiftRootView: View {
                     .font(.title2)
                     .foregroundStyle(.tint)
                 if !compact {
-                    Text("DropSift")
-                        .font(.title2.weight(.semibold))
+                    Text(AppBrand.name)
+                        .font(.headline.weight(.semibold))
+                        .lineLimit(1)
                     Spacer()
                 }
             }
@@ -134,7 +139,7 @@ struct DropsiftRootView: View {
                         compact: compact
                     )
                         .tag(AppModel.Section.timeline)
-                    navigationLabel("Ask DropSift", systemImage: "sparkles", compact: compact)
+                    navigationLabel("Ask QVAC Radiant", systemImage: "sparkles", compact: compact)
                         .tag(AppModel.Section.chats)
                 }
 
@@ -201,7 +206,7 @@ struct DropsiftRootView: View {
                     }
                 }
                 .buttonStyle(.plain)
-                .help(compact ? "DropSift settings · \(aiStatusLabel)" : "DropSift settings")
+                .help(compact ? "QVAC Radiant settings · \(aiStatusLabel)" : "QVAC Radiant settings")
             }
             .padding(compact ? 10 : 14)
         }
@@ -268,13 +273,46 @@ struct DropsiftRootView: View {
     }
 
     private var hasBackgroundActivity: Bool {
-        model.transcriptionStatus != nil
+        model.isLoadingLibrary
+            || model.transcriptionStatus != nil
             || model.ingestionState != nil
             || model.semanticProcessingLabel != nil
     }
 
     @ViewBuilder
     private var detailContent: some View {
+        if !model.hasLoadedInitialLibrary {
+            VStack(spacing: 16) {
+                if model.isLoadingLibrary {
+                    ProgressView()
+                    Text("Loading your library")
+                        .font(.title2.weight(.semibold))
+                    Text(
+                        model.storageLabel == "iCloud Drive"
+                            ? "Waiting for iCloud files. You can use navigation and Settings while they download."
+                            : "Reading saved items. Your workspace will appear when loading finishes."
+                    )
+                    .foregroundStyle(.secondary)
+                } else {
+                    Image(systemName: "icloud.slash")
+                        .font(.largeTitle)
+                    Text(model.libraryLoadError ?? "Your library is not available yet.")
+                    Button("Retry loading") { model.startServices() }
+                        .buttonStyle(.borderedProminent)
+                        .tint(AppPalette.action)
+                }
+            }
+            .multilineTextAlignment(.center)
+            .padding(32)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .accessibilityIdentifier("library-startup-status")
+        } else {
+            loadedDetailContent
+        }
+    }
+
+    @ViewBuilder
+    private var loadedDetailContent: some View {
         switch model.section {
         case .capture:
             CaptureView(model: model)
@@ -309,12 +347,13 @@ struct DropsiftRootView: View {
                         .id(thread.id)
                 } else {
                     ContentUnavailableView {
-                        Label("Ask your knowledge", systemImage: "sparkles")
+                        Label("Ask anything", systemImage: "sparkles")
                     } description: {
-                        Text("Create a private local-AI conversation across everything in DropSift.")
+                        Text("Create a private local-AI conversation across everything in QVAC Radiant.")
                     } actions: {
                         Button("New conversation") { model.createThread() }
                             .buttonStyle(.borderedProminent)
+                            .tint(AppPalette.action)
                     }
                 }
             }
@@ -332,18 +371,23 @@ struct DropsiftRootView: View {
     private var aiStatusColor: Color {
         switch model.aiStatus {
         case .notDownloaded, .downloaded: .secondary
-        case .downloading, .loading: .orange
-        case .ready: .green
+        case .downloading, .loading: AppPalette.warning
+        case .ready: AppPalette.success
         case .failed: .red
         }
     }
 
     private var aiStatusLabel: String {
+        if !model.modelReadiness.isReady { return "Selected-model setup required" }
+        return currentAIStatusLabel
+    }
+
+    private var currentAIStatusLabel: String {
         switch model.aiStatus {
         case .notDownloaded:
             model.aiDownloadIsPaused
                 ? "\(model.selectedModelPlan.model.name) · download paused"
-                : "\(model.selectedModelPlan.model.name) · download on first use"
+                : "\(model.selectedModelPlan.model.name) · verified locally"
         case .downloaded:
             "\(model.selectedModelPlan.model.name) · ready to load"
         case .downloading(let progress):
@@ -380,6 +424,14 @@ private struct BackgroundActivityView: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Background activity")
                 .font(.headline)
+
+            if model.isLoadingLibrary {
+                activityRow(
+                    title: "Loading library",
+                    detail: "Waiting for saved files. iCloud downloads do not block the workspace.",
+                    progress: nil
+                )
+            }
 
             if let status = model.transcriptionStatus {
                 activityRow(
@@ -452,6 +504,7 @@ private struct ChatsColumn: View {
                     .buttonStyle(.plain)
                     Button("Done") { endSelecting() }
                         .buttonStyle(.borderedProminent)
+                        .tint(AppPalette.action)
                 } else {
                     Button {
                         isSelecting = true
@@ -480,6 +533,7 @@ private struct ChatsColumn: View {
                 } actions: {
                     Button("New conversation") { model.createThread() }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 List(model.threads) { thread in
                     Button {
@@ -528,7 +582,7 @@ private struct ChatsColumn: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(
                             model.selectedThreadID == thread.id
-                                ? Color.accentColor.opacity(0.18)
+                                ? AppPalette.accent.opacity(0.10)
                                 : Color.clear,
                             in: RoundedRectangle(cornerRadius: 8)
                         )
@@ -579,6 +633,7 @@ private struct ChatsColumn: View {
                 }
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .onChange(of: model.threads.map(\.id)) { _, visibleIDs in
             selection.formIntersection(Set(visibleIDs))
         }
@@ -720,7 +775,7 @@ private struct LiveRecordingNotesView: View {
                         label: "System",
                         systemImage: "macbook",
                         samples: model.systemAudioLevels,
-                        tint: .orange
+                        tint: AppPalette.accent
                     )
                     Spacer()
                 }
@@ -732,13 +787,13 @@ private struct LiveRecordingNotesView: View {
 
             MarkdownNoteEditor(
                 text: notes,
-                placeholder: "Take notes while DropSift records…",
+                placeholder: "Take notes while QVAC Radiant records…",
                 accessibilityIdentifier: "live-recording-notes"
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Color(nsColor: .textBackgroundColor))
+            .background(AppPalette.canvas)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(Color(nsColor: .controlBackgroundColor))
+        .background(AppPalette.surface)
     }
 }

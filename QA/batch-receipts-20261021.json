@@ -1,0 +1,133 @@
+{
+  "verdict": "Implementation and provisional tests complete; signed release and main-window import acceptance remain blocked.",
+  "testedExecutableSHA256": "e9eb5331f01cbfc8ff24cc15a8de9fa872701f6138e4e10bf84d9d637a3cb982",
+  "tests": {
+    "swiftExecutedPassed": 173,
+    "swiftOptInSkipped": 16,
+    "swiftFailed": 0,
+    "focusedScoringPassed": 2,
+    "nodePassed": 30,
+    "workspaceRenderedStates": 24,
+    "recordingRenderedStates": 60
+  },
+  "cases": [
+    {
+      "id": "QVAC-0024",
+      "title": "Global dictation shortcut",
+      "state": "needs-double-check",
+      "tags": [
+        "app",
+        "severity:medium",
+        "platform:macos",
+        "area:dictation",
+        "state:fixed",
+        "topology:desktop-1"
+      ],
+      "contract": "Two clean Command taps toggle recording while the synthetic external text target keeps focus. Chords and rapid extra taps do not trigger a false toggle.",
+      "result": "Live compiled-executable checks passed. All 37 dictation regressions passed in the full suite. Final signed-package rerun remains pending.",
+      "footage": "Evidence gap: native target snapshots, not continuous video. Fixture microphone and injected transcript; no physical microphone test.",
+      "evidence": [
+        "dictation-ui-verified/dictation-ui.json",
+        "dictation-ui-verified/artifact-receipt.json",
+        "dictation-ui-verified/timeline-only.png",
+        "logs/swift-tests-verified.log"
+      ]
+    },
+    {
+      "id": "QVAC-0025",
+      "title": "Independent dictation destinations and safe insertion",
+      "state": "needs-double-check",
+      "tags": [
+        "app",
+        "severity:medium",
+        "platform:macos",
+        "area:dictation-output",
+        "state:fixed",
+        "topology:desktop-1"
+      ],
+      "contract": "Timeline, original-field insertion and clipboard are independent. Changed targets are rejected. Selected text is preserved. Delivery retry cannot insert twice; failed audio stays recoverable.",
+      "result": "Four live synthetic UI cases passed, including Timeline-only, insertion-only, both plus named clipboard, and changed-target rejection. Spacing and outbox cleanup fixes passed. The first suite caught surrogate-pair validation and a test URL-comparison error; the corrected complete suite passed.",
+      "footage": "Evidence gap: screenshots only. No real ASR inside this UI harness; real ASR is covered separately.",
+      "evidence": [
+        "dictation-ui-verified/dictation-ui.json",
+        "dictation-ui-verified/insertion-only.png",
+        "dictation-ui-verified/both-and-clipboard.png",
+        "logs/swift-tests-final.log",
+        "logs/swift-tests-verified.log"
+      ]
+    },
+    {
+      "id": "QVAC-0026",
+      "title": "Immediate Timeline selection and pane geometry",
+      "state": "needs-double-check",
+      "tags": [
+        "app",
+        "severity:medium",
+        "platform:macos",
+        "area:layout",
+        "state:fixed",
+        "topology:desktop-1"
+      ],
+      "contract": "Stopping an in-app recording selects its saved item before ASR. Headers stay at top; Ask welcome is centered. Global dictation does not change navigation or focus.",
+      "result": "84 real rendered states passed. Recording header inset is 18 pt in all 60 recording cases; workspace headers 17.99–19.44 pt and Ask horizontal error at most 1.31 pt. Stop/resume/isolation regressions passed. The actual isolated workspace reached cached-model readiness, but no main-window import was clicked: computer control could not bind the unbundled executable. That QA process was stopped before benchmarking.",
+      "footage": "Evidence gap: offscreen real-view renders and one live-window snapshot, not continuous video or completed manual import.",
+      "evidence": [
+        "layout-render-tests-verified.log",
+        "recording-header-tests.log",
+        "layout-previews-verified/workspace-geometry.json",
+        "recording-header-previews/recording-header-positions.json",
+        "workspace-ui-native/workspace-ui.json",
+        "workspace-ui-native/004-ready.png"
+      ]
+    },
+    {
+      "id": "QVAC-0027",
+      "title": "Native, QVAC SDK and Fabric Direct speech benchmark",
+      "state": "passed",
+      "tags": [
+        "model-behavior",
+        "severity:low",
+        "platform:macos",
+        "area:speech-performance",
+        "state:measured",
+        "topology:desktop-1"
+      ],
+      "contract": "Compare identical public reference audio through the production coordinator. Separate cold preparation and warm time; measure WER/CER and validate requested routing. Do not claim physical NPU execution from CoreML policy alone.",
+      "result": "714/714 jobs across 14 supported lanes completed with no runtime downloads or empty output. Native default WER 8.05%, SDK Parakeet CoreML 12.53%, Direct transcribepsy Metal 13.87%. Corresponding warm weighted RTF: 0.00907, 0.00498, 0.00389. SDK/Direct matched accuracy for each identical model/compute pair. This is a 17-fixture, 249.66-second fixed subset, repeated three times; not full-corpus or vendor accuracy certification.",
+      "footage": "Automated unbundled production executable. No packaged-UI video; final signed-package rerun pending.",
+      "evidence": [
+        "speech-provisional/REPORT.html",
+        "speech-provisional/summary.json",
+        "speech-provisional/evidence-scope.json",
+        "speech-provisional/validation.json"
+      ]
+    },
+    {
+      "id": "QVAC-0028",
+      "title": "Release signing and delivery",
+      "state": "blocked-permission",
+      "tags": [
+        "test-infrastructure",
+        "severity:unclassified",
+        "platform:macos",
+        "area:package",
+        "state:blocked-permission",
+        "topology:desktop-1"
+      ],
+      "contract": "Ship only the verified Developer ID package, with unchanged bundle ID and data paths. No unsigned release fallback, credential export or permission bypass.",
+      "result": "Developer ID signing returned errSecInternalComponent during the October QA run. The build passed the icon export checks and all 30 Node tests.",
+      "footage": "The local packaging log records the signing error.",
+      "evidence": [
+        "logs/package.log"
+      ]
+    }
+  ],
+  "pending": [
+    "Resolve access to the existing approved Developer ID signing key; retry signing without changing access controls or exporting private material.",
+    "Run normal main-window import and repeat acceptance against the exact signed package; create final ZIP/DMG checksums.",
+    "Final signed-package benchmark rerun; physical microphone and long meeting soak are not covered by this provisional corpus.",
+    "No proof of physical NPU execution. Transcribepsy CoreML is unsupported in the current binding.",
+    "Notarization authentication is not configured; do not call this public-distribution ready.",
+    "iPhone/Watch device execution, account-backed tools, mesh and Tauri implementation are outside this batch."
+  ]
+}

@@ -39,7 +39,7 @@ enum DoctorReport {
             return Check(
                 name: "microphone",
                 status: .fail("denied"),
-                remediation: "System Settings → Privacy & Security → Microphone → enable DropSift (or your terminal)"
+                remediation: "System Settings → Privacy & Security → Microphone → enable QVAC Radiant (or your terminal)"
             )
         @unknown default:
             return Check(name: "microphone", status: .fail("unknown state"), remediation: nil)
@@ -93,7 +93,7 @@ enum DoctorReport {
         return Check(
             name: "transcription",
             status: .warn("multilingual parakeet v3 models not downloaded (~600 MB)"),
-            remediation: "downloads automatically on first transcription — record a short test session while online"
+            remediation: "complete selected-model setup before recording; runtime transcription never downloads models"
         )
     }
 

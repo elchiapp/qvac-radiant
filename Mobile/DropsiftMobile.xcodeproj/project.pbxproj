@@ -17,7 +17,7 @@
 		277279551A70C73BF3700748 /* MobileLibraryLocator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9878483958FDF497873FC1C6 /* MobileLibraryLocator.swift */; };
 		431C0ADBF5AF80E59D008624 /* MobileAnswerService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51116C66796BCF21A8E68050 /* MobileAnswerService.swift */; };
 		4E5A4E67556EB50F9FE9B08B /* DropsiftWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1DB96F9353A69E96EDFF9B5 /* DropsiftWatchApp.swift */; };
-		65023D9C5CA7F1FFE84F08E2 /* DropsiftWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 48C4ACBB1476ED1A2EFE4D02 /* DropsiftWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		65023D9C5CA7F1FFE84F08E2 /* DropsiftWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 48C4ACBB1476ED1A2EFE4D02 /* QVAC Radiant Watch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		72EF6FFDF8F0A45C8892579B /* MobileAssets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AD5C0EB98CB0459FCEC31E6A /* MobileAssets.xcassets */; };
 		81D69ED7F4343E312ABE844D /* WatchRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4312A7EEAFEA731620424C4 /* WatchRootView.swift */; };
 		887E463A622AA0EEC1AF55D1 /* DropsiftShared in Frameworks */ = {isa = PBXBuildFile; productRef = AFE74BFD80735036C7F37703 /* DropsiftShared */; };
@@ -63,11 +63,11 @@
 		09B6825A0A2AE36A42D792F0 /* DropsiftMobileApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DropsiftMobileApp.swift; sourceTree = "<group>"; };
 		166B851846212B78B402B1E5 /* WatchPhoneBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchPhoneBridge.swift; sourceTree = "<group>"; };
 		2A603868526502532B50B1C9 /* MobileCaptureView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileCaptureView.swift; sourceTree = "<group>"; };
-		48C4ACBB1476ED1A2EFE4D02 /* DropsiftWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DropsiftWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		48C4ACBB1476ED1A2EFE4D02 /* QVAC Radiant Watch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "QVAC Radiant Watch.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		51116C66796BCF21A8E68050 /* MobileAnswerService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileAnswerService.swift; sourceTree = "<group>"; };
 		51D11D50BD257F871DF79FAD /* WatchVoiceRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchVoiceRecorder.swift; sourceTree = "<group>"; };
 		58FA61DAC6B36125D19217CA /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
-		5D739693EFAB6F7BBDF0ED7B /* DropsiftMobile.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = DropsiftMobile.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		5D739693EFAB6F7BBDF0ED7B /* QVAC Radiant.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = "QVAC Radiant.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		61E8183CE1D9EAA348FE0990 /* MobileModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileModels.swift; sourceTree = "<group>"; };
 		6CE6C79170C18EDCED785668 /* PhoneWatchBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneWatchBridge.swift; sourceTree = "<group>"; };
 		74C8B15B180C1733DD98A2A3 /* VoiceRecorder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceRecorder.swift; sourceTree = "<group>"; };
@@ -131,8 +131,8 @@
 		4A6F9143CAB54676956ADBC9 /* Products */ = {
 			isa = PBXGroup;
 			children = (
-				5D739693EFAB6F7BBDF0ED7B /* DropsiftMobile.app */,
-				48C4ACBB1476ED1A2EFE4D02 /* DropsiftWatch.app */,
+				5D739693EFAB6F7BBDF0ED7B /* QVAC Radiant.app */,
+				48C4ACBB1476ED1A2EFE4D02 /* QVAC Radiant Watch.app */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -198,7 +198,7 @@
 				4D2AC039978FF6622795E0E8 /* DropsiftShared */,
 			);
 			productName = DropsiftWatch;
-			productReference = 48C4ACBB1476ED1A2EFE4D02 /* DropsiftWatch.app */;
+			productReference = 48C4ACBB1476ED1A2EFE4D02 /* QVAC Radiant Watch.app */;
 			productType = "com.apple.product-type.application";
 		};
 		A50ACA76C760AEB4969B3BE1 /* DropsiftMobile */ = {
@@ -220,7 +220,7 @@
 				AFE74BFD80735036C7F37703 /* DropsiftShared */,
 			);
 			productName = DropsiftMobile;
-			productReference = 5D739693EFAB6F7BBDF0ED7B /* DropsiftMobile.app */;
+			productReference = 5D739693EFAB6F7BBDF0ED7B /* QVAC Radiant.app */;
 			productType = "com.apple.product-type.application";
 		};
 /* End PBXNativeTarget section */
@@ -362,7 +362,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 2026101902;
+				CURRENT_PROJECT_VERSION = 2026102102;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = MLH5T4W793;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -383,7 +383,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 1.0.63;
+				MARKETING_VERSION = 1.0.69;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -408,7 +408,7 @@
 					"@executable_path/Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.elchiapp.dropsift.mobile;
-				PRODUCT_NAME = DropSift;
+				PRODUCT_NAME = "QVAC Radiant";
 				PROVISIONING_PROFILE_SPECIFIER = "Dropsift Mobile App Store 2026073002";
 				SDKROOT = iphoneos;
 				SUPPORTS_MACCATALYST = NO;
@@ -425,7 +425,7 @@
 				CODE_SIGN_STYLE = Manual;
 				INFOPLIST_FILE = Watch/Info.plist;
 				PRODUCT_BUNDLE_IDENTIFIER = com.elchiapp.dropsift.mobile.watchkitapp;
-				PRODUCT_NAME = "DropSift Watch";
+				PRODUCT_NAME = "QVAC Radiant Watch";
 				PROVISIONING_PROFILE_SPECIFIER = "Dropsift Watch App Store 2026073002";
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
@@ -440,7 +440,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				INFOPLIST_FILE = Watch/Info.plist;
 				PRODUCT_BUNDLE_IDENTIFIER = com.elchiapp.dropsift.mobile.watchkitapp;
-				PRODUCT_NAME = "DropSift Watch";
+				PRODUCT_NAME = "QVAC Radiant Watch";
 				SDKROOT = watchos;
 				SKIP_INSTALL = YES;
 				TARGETED_DEVICE_FAMILY = 4;
@@ -459,7 +459,7 @@
 					"@executable_path/Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.elchiapp.dropsift.mobile;
-				PRODUCT_NAME = DropSift;
+				PRODUCT_NAME = "QVAC Radiant";
 				SDKROOT = iphoneos;
 				SUPPORTS_MACCATALYST = NO;
 				TARGETED_DEVICE_FAMILY = 1;
@@ -501,7 +501,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 2026101902;
+				CURRENT_PROJECT_VERSION = 2026102102;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEVELOPMENT_TEAM = MLH5T4W793;
 				ENABLE_NS_ASSERTIONS = NO;
@@ -516,7 +516,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
-				MARKETING_VERSION = 1.0.63;
+				MARKETING_VERSION = 1.0.69;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";

@@ -13,8 +13,8 @@ settings:
     DEVELOPMENT_TEAM: MLH5T4W793
     SWIFT_VERSION: "6.0"
     ENABLE_USER_SCRIPT_SANDBOXING: YES
-    CURRENT_PROJECT_VERSION: 2026101902
-    MARKETING_VERSION: 1.0.63
+    CURRENT_PROJECT_VERSION: 2026102102
+    MARKETING_VERSION: 1.0.69
 packages:
   DropsiftShared:
     path: ../Shared
@@ -25,14 +25,14 @@ targets:
     info:
       path: iOS/Info.plist
       properties:
-        CFBundleDisplayName: DropSift
+        CFBundleDisplayName: QVAC Radiant
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSAppUsesNonExemptEncryption: false
         LSSupportsOpeningDocumentsInPlace: true
-        NSMicrophoneUsageDescription: DropSift records voice messages you choose to capture.
-        NSPhotoLibraryUsageDescription: DropSift imports images you select into your knowledge library.
-        NSSpeechRecognitionUsageDescription: DropSift transcribes your voice messages on this device.
+        NSMicrophoneUsageDescription: QVAC Radiant records voice messages you choose to capture.
+        NSPhotoLibraryUsageDescription: QVAC Radiant imports images you select into your knowledge library.
+        NSSpeechRecognitionUsageDescription: QVAC Radiant transcribes your voice messages on this device.
         UIBackgroundModes:
           - audio
         UILaunchScreen: {}
@@ -48,7 +48,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.elchiapp.dropsift.mobile
-        PRODUCT_NAME: DropSift
+        PRODUCT_NAME: QVAC Radiant
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         SUPPORTS_MACCATALYST: NO
@@ -64,11 +64,11 @@ targets:
     info:
       path: Watch/Info.plist
       properties:
-        CFBundleDisplayName: DropSift
+        CFBundleDisplayName: QVAC Radiant
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         ITSAppUsesNonExemptEncryption: false
-        NSMicrophoneUsageDescription: DropSift records voice messages you choose to capture.
+        NSMicrophoneUsageDescription: QVAC Radiant records voice messages you choose to capture.
         UIBackgroundModes:
           - audio
         UISupportedInterfaceOrientations:
@@ -85,7 +85,7 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.elchiapp.dropsift.mobile.watchkitapp
-        PRODUCT_NAME: DropSift Watch
+        PRODUCT_NAME: QVAC Radiant Watch
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         SKIP_INSTALL: YES

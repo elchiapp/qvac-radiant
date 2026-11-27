@@ -1,0 +1,18 @@
+{
+  "date": "2026-10-21",
+  "version": "1.0.69",
+  "build": "2026102102",
+  "repository": "https://github.com/elchiapp/qvac-radiant",
+  "repositoryID": 1315218252,
+  "nodeRegressions": {"passed":30,"failed":0,"skipped":0,"command":"node --test QVACBridge/*.test.mjs scripts/macos-distribution.test.mjs scripts/speech-report.test.mjs"},
+  "cases": [
+    {"id":"QVAC-0024","area":"dictation","contract":"Double-Command toggles capture while another app retains focus. Clean chords and tap bursts do not trigger accidental captures. Configurable key combinations support hold-to-talk."},
+    {"id":"QVAC-0025","area":"dictation-output","contract":"Timeline, original-field insertion and clipboard are independent. Changed targets are not overwritten. Failed delivery retains recoverable audio and successful insertion-only output removes only its temporary session."},
+    {"id":"QVAC-0026","area":"navigation-layout","contract":"In-app stop selects the saved recording before ASR finishes. Recording, People and Tasks headers remain at top. Ask welcome is centered and says Ask anything."},
+    {"id":"QVAC-0027","area":"speech-performance","contract":"The same pinned public fixtures and production coordinator compare native, QVAC SDK and Fabric Direct models/compute policies with repeats, WER/CER and separate cold/warm timing. No unsupported NPU claim or silent fallback."},
+    {"id":"QVAC-0028","area":"package","contract":"Exact arm64 package retains bundle identity/data paths, has consistent brain-only icon exports and Developer ID verification. Notarization and local installation remain separate gates."}
+  ],
+  "scope": "Remote MacBook Pro only. Synthetic or public audio and isolated preferences/library. No production microphone, private content or iCloud transfer.",
+  "outOfScope": ["iPhone/Watch device execution", "device mesh", "account-backed tools", "public-release notarization", "Tauri implementation"],
+  "evidence": "Final exact paths, checksums and executed-case states are generated in radiant-batch-20261021/release-report.json. Do not infer completion from this charter."
+}

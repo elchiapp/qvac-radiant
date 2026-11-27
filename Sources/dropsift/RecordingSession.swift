@@ -250,7 +250,8 @@ final class RecordingSession {
     }
 
     /// Stop both tracks and write meta.json.
-    func stop() {
+    @discardableResult
+    func stop() -> RecordingManifest {
         mic.stop()
         system.stop()
 
@@ -315,6 +316,7 @@ final class RecordingSession {
         try? FileManager.default.removeItem(
             at: dir.appendingPathComponent(Self.activeMarkerName)
         )
+        return manifest
     }
 
     private func discardNewTrackFiles() {
@@ -337,6 +339,7 @@ final class RecordingSession {
         ) else { return }
 
         for directory in directories {
+            DictationRecorder.recoverManifest(in: directory)
             try? FileManager.default.removeItem(
                 at: directory.appendingPathComponent(activeMarkerName)
             )

@@ -125,6 +125,13 @@ actor LocalAIEngine {
         await native.unloadModel(modelID)
     }
 
+    func unloadForSetup() async {
+        await native.cancelPreparation()
+        await native.unloadModel(plan.model.id)
+        await qvac.unload()
+        qvacIsReservedForTranscription = false
+    }
+
     func complete(
         systemPrompt: String,
         messages: [ChatMessage],

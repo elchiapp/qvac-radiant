@@ -1,0 +1,18 @@
+{
+  "id": "QVAC-0018",
+  "title": "Chosen display/product name corrected to QVAC Radiant",
+  "date": "2026-10-20",
+  "version": "1.0.66",
+  "build": "2026102003",
+  "tags": ["app", "severity:low", "state:fixed-automated", "platform:macos", "platform:ios", "platform:watchos", "area:branding", "area:packaging"],
+  "request": "Use QVAC Radiant instead of the interim Positron name. Build/sign remotely only; do not transfer to iCloud under this request.",
+  "changes": [
+    "Update current visible labels, product metadata, notification/permission text, documentation and name expectations to QVAC Radiant.",
+    "Use Radiant as the short Watch title. Build filenames follow CFBundleName.",
+    "Keep existing bundle IDs, DropSift data/cache/preferences paths, model/backend choices, Watch identity, approved jade palette/icon and async startup code unchanged.",
+    "Keep earlier Dropsift/Positron source QA records, original chat and completed artifacts as historical evidence."
+  ],
+  "scope": "Naming-only correction after the 1.0.65 palette work. No inference, recording, private library, credentials, notarization or cloud delivery.",
+  "verification": "Run current branding/identity regressions, full Swift/Node suites, synthetic theme renders, Mac package resource/signature checks and unsigned iPhone/Watch compile/archive.",
+  "acceptance": "Finished Developer ID signed Mac release is prepared remotely with version/build, source manifest and archive hashes. Local install/runtime remains separate and cloud copy still needs direct approval."
+}

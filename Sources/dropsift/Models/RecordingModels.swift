@@ -343,6 +343,35 @@ struct RecordingItem: Identifiable, Sendable {
         )
     }
 
+    /// Publish a stopped capture immediately using already saved metadata and
+    /// in-memory content. A library refresh may be waiting on iCloud hydration.
+    static func stoppedCapture(
+        in directory: URL,
+        manifest: RecordingManifest,
+        title: String,
+        notes: String,
+        previous: RecordingItem?
+    ) -> RecordingItem {
+        let startedAt = manifest.started.flatMap(parseDate) ?? previous?.startedAt
+        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return RecordingItem(
+            id: directory.lastPathComponent,
+            directory: directory,
+            title: trimmedTitle.isEmpty
+                ? previous?.title ?? defaultTitle(startedAt: startedAt, folderName: directory.lastPathComponent)
+                : trimmedTitle,
+            startedAt: startedAt,
+            endedAt: manifest.ended.flatMap(parseDate),
+            durationSeconds: max(manifest.durationSeconds ?? previous?.durationSeconds ?? 0, 0),
+            micURL: manifest.files?["mic"].map { directory.appendingPathComponent($0) },
+            systemURL: manifest.files?["system"].map { directory.appendingPathComponent($0) },
+            transcript: previous?.transcript,
+            notes: notes,
+            speakerNames: previous?.speakerNames ?? [:],
+            corrections: previous?.corrections ?? [:]
+        )
+    }
+
     private static func parseDate(_ value: String) -> Date? {
         let fractional = ISO8601DateFormatter()
         fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
